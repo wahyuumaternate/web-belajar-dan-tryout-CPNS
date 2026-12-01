@@ -1,0 +1,6 @@
+pada dashboard http://127.0.0.1:8000/dashboard
+tulisan ini
+Selamat pagi,
+
+buat agar dinamis dengan waktu WIT asia/jayapura
+terdapat 3 yaitu Selamat pagi, siang dan malam
