@@ -1,92 +1,78 @@
 # Tutorial Deploy — Tongkrongan IT (Belajar & Tryout SKD CPNS)
 
-Dokumen ini menjelaskan cara deploy aplikasi ke server production, baik otomatis
-(lewat GitHub Actions) maupun manual (lewat SSH).
+Dokumen ini menjelaskan cara deploy aplikasi ke server production secara manual:
+server mengambil kode terbaru dari GitHub lalu menjalankan skrip deploy.
 
 ## 1. Arsitektur deploy
 
-- **Repo**: `https://github.com/wahyuumaternate/web-belajar-dan-tryout-CPNS`
-- **Branch production**: `master`.
-- **Server & path aplikasi**: ditentukan oleh GitHub Secrets `VPS_HOST`,
-  `VPS_USER`, `VPS_PORT`, `VPS_APP_PATH` (contoh path: `/var/www/tryout-cpns`).
-  Tidak di-hardcode di repo; kalau server pindah, cukup ganti secrets.
-- **Workflow**: `.github/workflows/deploy.yml`
-  1. Job `test`: `composer install`, `npm run build`, `php artisan test`.
-  2. Job `deploy` (hanya jika test lolos): build asset → `rsync` ke server →
-     jalankan `deploy/deploy.sh` lewat SSH.
-  Selama secrets `VPS_*` belum diisi, job deploy otomatis **dilewati** (test tetap jalan).
+- **Repo**: `https://github.com/wahyuumaternate/web-belajar-dan-tryout-CPNS` (branch `master`).
+- **Domain**: `https://bismillah-pns.heartware.digital`
+- **Server**: `ssh root@187.124.139.193`, path aplikasi `/var/www/tryout-cpns`.
+- **Cara deploy**: manual — server mengambil kode langsung dari GitHub (`git`),
+  lalu menjalankan `deploy/deploy.sh`. Tidak ada deploy otomatis/CI.
 
-File yang **tidak pernah** diupload: `.git/`, `.github/`, `.env`, `storage/`,
-`vendor/`, `node_modules/`, `public/storage`, serta folder sumber PDF
-`PAKET BELAJAR DAN SOAL/` dan `SOAL & LATIHAN/` (besar & berlisensi, juga tidak ada di Git).
+Yang **tidak** ada di Git dan harus disiapkan sendiri di server: `.env`,
+isi `storage/` (berkas materi PDF, log, sesi), `vendor/`, `node_modules/`,
+`public/build/` (dibangun oleh `deploy.sh`), dan folder sumber PDF
+`PAKET BELAJAR DAN SOAL/` (hanya perlu untuk `PaketBelajarMaterialSeeder`).
 
-### Secrets GitHub yang dibutuhkan
+## 2. Deploy rutin (setiap ada perubahan)
 
-Isi di **Settings → Secrets and variables → Actions**:
-
-| Secret | Isi |
-| --- | --- |
-| `VPS_HOST` | IP/domain server |
-| `VPS_USER` | User SSH (mis. `root` atau `deploy`) |
-| `VPS_PORT` | Port SSH, biasanya `22` |
-| `VPS_APP_PATH` | Path aplikasi di server, mis. `/var/www/tryout-cpns` |
-| `VPS_SSH_KEY` | Private key SSH yang public key-nya ada di `~/.ssh/authorized_keys` server |
-| `VPS_KNOWN_HOSTS` | Hasil `ssh-keyscan -p PORT HOST` |
-
-## 2. Deploy otomatis (cara normal)
-
-```bash
-git push origin master
-```
-
-Pantau di tab **Actions**. Sebelum push, pastikan lolos lokal:
+Di laptop: pastikan kode lolos test lalu push.
 
 ```bash
 php artisan test --compact
 vendor/bin/pint --dirty
-npm run build
+git push origin master
 ```
 
-Re-deploy komit yang sama: **Actions → Tryout SKD CPNS CI/CD → Run workflow**.
-
-## 3. Deploy manual (lewat SSH)
-
-Dipakai bila workflow belum disetel/gagal. Ganti `user@SERVER_IP` dan path.
+Di server:
 
 ```bash
-# 1. Build asset di lokal (public/build tidak ada di Git)
-npm run build
-
-# 2. Upload kode
-rsync -az --delete \
-  --exclude='.git/' --exclude='.github/' --exclude='.env' \
-  --exclude='storage/' --exclude='vendor/' --exclude='node_modules/' \
-  --exclude='public/storage' --exclude='public/hot' \
-  --exclude='bootstrap/cache/*.php' \
-  --exclude='PAKET BELAJAR DAN SOAL/' --exclude='SOAL & LATIHAN/' \
-  ./ user@SERVER_IP:/var/www/tryout-cpns/
-
-# 3. Jalankan skrip deploy
-ssh user@SERVER_IP 'cd /var/www/tryout-cpns && bash ./deploy/deploy.sh'
-
-# 4. Hak akses storage & cache
-ssh user@SERVER_IP 'chown -R www-data:www-data /var/www/tryout-cpns/storage /var/www/tryout-cpns/bootstrap/cache'
+ssh root@187.124.139.193
+cd /var/www/tryout-cpns
+bash deploy/deploy.sh
 ```
 
-> **Dry-run dulu** untuk melihat file yang akan berubah/terhapus: tambahkan
-> `-n --itemize-changes` pada perintah rsync di atas.
+Selesai. Skrip menampilkan komit yang sedang aktif di baris terakhir.
 
-## 4. Apa yang dilakukan `deploy/deploy.sh`
-
-Jalan **di server** setelah file terupload:
+## 3. Apa yang dilakukan `deploy/deploy.sh`
 
 1. `php artisan down` (otomatis `up` lagi di akhir lewat `trap`, walau gagal di tengah).
-2. `composer install --no-dev --optimize-autoloader`.
-3. `php artisan migrate --force`.
-4. `optimize:clear` lalu `config:cache`, `route:cache`, `view:cache`.
-5. `chmod -R ug+rwX storage bootstrap/cache`.
-6. `php artisan storage:link || true` (pesan "link already exists" normal).
-7. `php artisan queue:restart` agar worker antrean memakai kode baru.
+2. `git fetch` + `git reset --hard origin/master` — kode server disamakan persis
+   dengan GitHub. **Jangan mengedit file kode langsung di server**; perubahan
+   itu akan hilang. `.env` dan `storage/` aman karena tidak dilacak Git.
+3. `composer install --no-dev --optimize-autoloader`.
+4. `npm ci && npm run build` — membangun asset CSS/JS (`public/build`).
+5. `php artisan migrate --force`.
+6. `optimize:clear` lalu `config:cache`, `route:cache`, `view:cache`.
+7. `chmod` storage & cache, `storage:link`, `queue:restart`.
+
+Deploy branch lain (mis. untuk uji): `BRANCH=nama-branch bash deploy/deploy.sh`.
+
+## 4. Akses server ke GitHub
+
+Bila repo **private**, server perlu izin baca. Cara yang disarankan: *deploy key*
+(hanya-baca, khusus repo ini).
+
+```bash
+# di server
+ssh-keygen -t ed25519 -C "deploy tryout-cpns" -f ~/.ssh/tryout_cpns_deploy -N ""
+cat ~/.ssh/tryout_cpns_deploy.pub
+```
+
+Tempel public key itu di GitHub: **repo → Settings → Deploy keys → Add deploy key**
+(jangan centang *write access*). Lalu tambahkan ke `~/.ssh/config` server:
+
+```
+Host github-tryout
+    HostName github.com
+    User git
+    IdentityFile ~/.ssh/tryout_cpns_deploy
+```
+
+dan clone memakai alias itu (bagian 5): `git@github-tryout:wahyuumaternate/web-belajar-dan-tryout-CPNS.git`.
+Bila repo publik, cukup `https://github.com/wahyuumaternate/web-belajar-dan-tryout-CPNS.git`.
 
 ## 5. Setup server pertama kali
 
@@ -95,7 +81,10 @@ Hanya sekali saat server masih kosong. Kebutuhan: PHP 8.3 (ekstensi `mbstring`,
 Nginx/Apache dengan document root ke `public/`, dan HTTPS.
 
 ```bash
-ssh user@SERVER_IP
+ssh root@187.124.139.193
+
+# 0. Ambil kode dari GitHub (lihat bagian 4 untuk repo private)
+git clone git@github-tryout:wahyuumaternate/web-belajar-dan-tryout-CPNS.git /var/www/tryout-cpns
 cd /var/www/tryout-cpns
 
 # 1. .env (tidak pernah diupload, buat manual) — lihat bagian 7
@@ -154,7 +143,7 @@ Seeder lain yang berguna:
 | `SkdQuestionBankSeeder` ⚠️ | **Menghapus semua soal, tryout, dan percobaan**, lalu mengisi ulang bank soal (1.089 soal dari `database/seeders/data/*.json`) + "Tryout SKD 1". Jangan dijalankan bila peserta sudah mengerjakan tryout. |
 | `SimulasiCpns2024QuestionSeeder` | Menambahkan soal TWK/TIU Simulasi CPNS 2024 tanpa menghapus soal lain (tidak menggandakan). |
 | `BknNewsSeeder` | Mengisi/memperbarui berita dari rilis resmi BKN. |
-| `PaketBelajarMaterialSeeder` ⚠️ | **Menghapus semua materi** lalu mengunggah 18 PDF bab. Butuh folder `PAKET BELAJAR DAN SOAL/` di akar project — upload manual dulu: `rsync -az "PAKET BELAJAR DAN SOAL/" user@SERVER_IP:"/var/www/tryout-cpns/PAKET BELAJAR DAN SOAL/"` |
+| `PaketBelajarMaterialSeeder` ⚠️ | **Menghapus semua materi** lalu mengunggah 18 PDF bab. Butuh folder `PAKET BELAJAR DAN SOAL/` di akar project — upload dulu dari laptop (cukup subfolder `TIU`, `TWK`, `TKP`): `rsync -az --progress "PAKET BELAJAR DAN SOAL/" root@187.124.139.193:"/var/www/tryout-cpns/PAKET BELAJAR DAN SOAL/"` |
 
 **Jangan** jalankan `DatabaseSeeder` di production: ia juga membuat akun demo
 `peserta@example.com` dengan password bawaan.
@@ -209,8 +198,10 @@ Hanya ada dua peran: `super-admin` dan `peserta`
 
 ## 9. Troubleshooting cepat
 
-- **Push ke `master` tidak ter-deploy** → cek tab Actions: test gagal, secrets
-  `VPS_*` belum diisi/salah, atau `VPS_KNOWN_HOSTS` tidak cocok dengan host key server.
+- **`git fetch` minta password / `Permission denied (publickey)`** → deploy key
+  belum dipasang atau `~/.ssh/config` server belum memakai alias `github-tryout` (bagian 4).
+- **`npm ci` gagal di server** → Node belum terpasang atau versinya terlalu lama (butuh Node 20+).
+- **SSH dari laptop menggantung tanpa pesan** → coba `ssh -o KexAlgorithms=curve25519-sha256 root@187.124.139.193`.
 - **"Masuk dengan Google" error `redirect_uri_mismatch`** → `GOOGLE_REDIRECT_URI`
   tidak sama dengan URI di Google Console (perhatikan `https` dan tanpa garis miring di akhir), lalu `config:cache`.
 - **Super admin tidak menerima OTP** → `MAIL_MAILER` masih `log` atau SMTP salah.
