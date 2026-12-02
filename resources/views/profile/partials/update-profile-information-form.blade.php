@@ -100,6 +100,17 @@
             </div>
         </div>
 
+        @if ($isPeserta)
+            <label class="flex items-start gap-3 rounded-xl border border-slate-200 px-4 py-3">
+                <input type="hidden" name="leaderboard_anonymous" value="0">
+                <input type="checkbox" name="leaderboard_anonymous" value="1" @checked(old('leaderboard_anonymous', $user->leaderboard_anonymous)) class="mt-0.5 rounded border-slate-300 text-navy-700">
+                <span class="text-sm">
+                    <span class="font-semibold text-slate-800">Tampil anonim di leaderboard</span>
+                    <span class="block text-xs text-slate-500">Peserta lain melihatmu sebagai "Peserta Anonim" tanpa provinsi. Peringkatmu tetap dihitung.</span>
+                </span>
+            </label>
+        @endif
+
         <div class="flex items-center gap-4">
             <button type="submit" class="rounded-lg bg-[#1E3A8A] text-white hover:bg-navy-800 px-5 py-2.5 text-sm font-bold transition">
                 Simpan

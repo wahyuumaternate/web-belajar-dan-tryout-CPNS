@@ -28,6 +28,7 @@ class ProfileUpdateRequest extends FormRequest
             ],
             'whatsapp' => ['nullable', 'string', 'max:20'],
             'photo' => ['nullable', 'image', 'max:2048'],
+            'leaderboard_anonymous' => ['nullable', 'boolean'],
         ];
     }
 }

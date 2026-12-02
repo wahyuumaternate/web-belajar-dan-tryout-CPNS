@@ -104,4 +104,27 @@ class LeaderboardAndAgencyTest extends TestCase
             ->assertDontSee('8271011705980001')
             ->assertDontSee('1998-05-17');
     }
+
+    public function test_peserta_can_appear_anonymously_on_the_leaderboard(): void
+    {
+        $quiz = Quiz::factory()->create();
+        $hidden = User::factory()->peserta()->create(['name' => 'Rahasia Sekali', 'province' => 'Papua Tengah']);
+        $viewer = User::factory()->peserta()->create();
+        QuizAttempt::factory()->create(['quiz_id' => $quiz->id, 'user_id' => $hidden->id]);
+
+        $this->actingAs($hidden)->put(route('leaderboard.anonymity'), ['anonymous' => 1])->assertSessionHas('status');
+        $this->assertTrue($hidden->fresh()->leaderboard_anonymous);
+
+        $this->actingAs($viewer)->get(route('leaderboard'))
+            ->assertOk()
+            ->assertSee('Peserta Anonim')
+            ->assertDontSee('Rahasia Sekali')
+            ->assertDontSee('Papua Tengah');
+
+        // Peserta tetap melihat namanya sendiri.
+        $this->actingAs($hidden)->get(route('leaderboard'))->assertSee('Rahasia Sekali')->assertSee('tampil anonim');
+
+        $this->actingAs($hidden)->put(route('leaderboard.anonymity'), ['anonymous' => 0]);
+        $this->actingAs($viewer)->get(route('leaderboard'))->assertSee('Rahasia Sekali');
+    }
 }

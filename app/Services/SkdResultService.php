@@ -40,7 +40,7 @@ class SkdResultService
     public function leaderboard(Quiz $quiz, ?Agency $agency = null, int $perPage = 50): LengthAwarePaginator
     {
         return $this->rankedQuery($quiz, $agency)
-            ->with('user:id,name,province')
+            ->with('user:id,name,province,leaderboard_anonymous')
             ->paginate($perPage)
             ->withQueryString();
     }

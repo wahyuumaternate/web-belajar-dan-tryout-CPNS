@@ -13,13 +13,30 @@ class FaqController extends Controller
     public function index(Request $request): View
     {
         $search = $request->string('q')->trim()->toString();
+        $category = $request->string('kategori')->toString();
+        $status = in_array($request->string('status')->toString(), ['draft', 'dipublikasikan'], true) ? $request->string('status')->toString() : '';
 
-        $faqs = Faq::when($search, fn ($query) => $query->where('question', 'like', "%{$search}%"))
+        $faqs = Faq::query()
+            ->when($search, fn ($query) => $query->where(fn ($query) => $query->where('question', 'like', "%{$search}%")->orWhere('answer', 'like', "%{$search}%")))
+            ->when($category !== '', fn ($query) => $query->where('category', $category))
+            ->when($status !== '', fn ($query) => $query->where('status', $status))
             ->orderBy('order')
+            ->orderBy('id')
             ->paginate($this->perPage($request))
             ->withQueryString();
 
-        return view('admin.faqs.index', compact('faqs', 'search'));
+        return view('admin.faqs.index', [
+            'faqs' => $faqs,
+            'search' => $search,
+            'category' => $category,
+            'status' => $status,
+            'categories' => Faq::whereNotNull('category')->where('category', '!=', '')->distinct()->orderBy('category')->pluck('category'),
+            'stats' => [
+                'total' => Faq::count(),
+                'published' => Faq::where('status', 'dipublikasikan')->count(),
+                'draft' => Faq::where('status', 'draft')->count(),
+            ],
+        ]);
     }
 
     public function store(Request $request): RedirectResponse

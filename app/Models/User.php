@@ -16,7 +16,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['name', 'nik', 'birth_date', 'education', 'major', 'province', 'whatsapp', 'email', 'password', 'google_id', 'photo_path'])]
+#[Fillable(['name', 'nik', 'birth_date', 'education', 'major', 'province', 'whatsapp', 'email', 'password', 'google_id', 'photo_path', 'leaderboard_anonymous'])]
 #[Hidden(['password', 'remember_token', 'nik', 'nik_hash', 'birth_date'])]
 class User extends Authenticatable
 {
@@ -86,6 +86,14 @@ class User extends Authenticatable
         };
     }
 
+    /**
+     * Nama yang tampil di leaderboard untuk orang lain: disamarkan bila peserta memilih anonim.
+     */
+    public function leaderboardName(): string
+    {
+        return $this->leaderboard_anonymous ? 'Peserta Anonim' : $this->name;
+    }
+
     public function roleLabel(): string
     {
         $role = $this->getRoleNames()->first();
@@ -144,6 +152,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'leaderboard_anonymous' => 'boolean',
             'nik' => 'encrypted',
             'birth_date' => 'encrypted',
         ];

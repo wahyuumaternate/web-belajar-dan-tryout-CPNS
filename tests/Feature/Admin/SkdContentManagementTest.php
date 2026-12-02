@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Agency;
 use App\Models\Announcement;
+use App\Models\Faq;
 use App\Models\LearningMaterial;
 use App\Models\SkdThreshold;
 use App\Models\User;
@@ -139,5 +140,33 @@ class SkdContentManagementTest extends TestCase
         foreach (['admin.thresholds.index', 'admin.agencies.index', 'admin.announcements.index', 'admin.materi-belajar.index'] as $route) {
             $this->actingAs($peserta)->get(route($route))->assertForbidden();
         }
+    }
+
+    public function test_faq_admin_filters_and_uses_a_modal_form(): void
+    {
+        Faq::create(['question' => 'Apa itu SKD?', 'answer' => 'Seleksi kompetensi dasar.', 'category' => 'Tryout', 'order' => 1, 'status' => 'dipublikasikan', 'managed_by' => $this->admin->id]);
+        Faq::create(['question' => 'Cara daftar?', 'answer' => 'Lewat Google.', 'category' => 'Akun', 'order' => 2, 'status' => 'draft', 'managed_by' => $this->admin->id]);
+
+        $this->actingAs($this->admin)->get(route('admin.faqs.index'))
+            ->assertOk()->assertSee('faq-form', false)->assertSee('Apa itu SKD?')->assertSee('Cara daftar?');
+
+        $this->actingAs($this->admin)->get(route('admin.faqs.index', ['kategori' => 'Akun']))
+            ->assertSee('Cara daftar?')->assertDontSee('Apa itu SKD?');
+
+        $this->actingAs($this->admin)->get(route('admin.faqs.index', ['status' => 'dipublikasikan']))
+            ->assertSee('Apa itu SKD?')->assertDontSee('Cara daftar?');
+    }
+
+    public function test_news_detail_shows_reading_time_and_related_news(): void
+    {
+        $news = Announcement::factory()->create(['title' => 'Berita Utama', 'published_at' => now()->subDay()]);
+        Announcement::factory()->create(['title' => 'Berita Lain', 'published_at' => now()->subDays(2)]);
+
+        $this->actingAs(User::factory()->peserta()->create())->get(route('berita.show', $news))
+            ->assertOk()
+            ->assertSee('Berita Utama')
+            ->assertSee('menit baca')
+            ->assertSee('Berita lainnya')
+            ->assertSee('Berita Lain');
     }
 }

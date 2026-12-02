@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Agency;
 use App\Models\Quiz;
 use App\Services\SkdResultService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -14,7 +15,7 @@ use Illuminate\View\View;
  */
 class LeaderboardController extends Controller
 {
-    public function __invoke(Request $request, SkdResultService $results): View
+    public function index(Request $request, SkdResultService $results): View
     {
         $quizzes = Quiz::published()->latest('id')->get(['id', 'title', 'slug']);
         $quiz = $quizzes->firstWhere('slug', $request->string('tryout')->toString()) ?? $quizzes->first();
@@ -27,6 +28,19 @@ class LeaderboardController extends Controller
             'agencies' => Agency::active()->orderBy('name')->get(['id', 'name', 'slug']),
             'myAgencyIds' => $request->user()->targetAgencies()->pluck('agencies.id')->all(),
             'entries' => $quiz ? $results->leaderboard($quiz, $agency) : null,
+            'isAnonymous' => (bool) $request->user()->leaderboard_anonymous,
         ]);
+    }
+
+    /**
+     * Peserta memilih tampil anonim atau dengan nama di leaderboard.
+     */
+    public function updateAnonymity(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['anonymous' => ['required', 'boolean']]);
+
+        $request->user()->forceFill(['leaderboard_anonymous' => (bool) $data['anonymous']])->save();
+
+        return back()->with('status', $data['anonymous'] ? 'Namamu sekarang tampil sebagai Peserta Anonim di leaderboard.' : 'Namamu kembali tampil di leaderboard.');
     }
 }

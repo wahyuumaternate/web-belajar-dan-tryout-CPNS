@@ -41,7 +41,11 @@ class ProfileController extends Controller
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
         $user = $request->user();
-        $user->fill(collect($request->validated())->except('photo')->all());
+        $user->fill(collect($request->validated())->except(['photo', 'leaderboard_anonymous'])->all());
+
+        if ($user->isPeserta()) {
+            $user->leaderboard_anonymous = $request->boolean('leaderboard_anonymous');
+        }
 
         if ($request->hasFile('photo')) {
             if ($user->photo_path) {

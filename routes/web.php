@@ -56,7 +56,10 @@ Route::prefix('dashboard')->middleware(EnsureUserIsActive::class)->group(functio
             Route::post('/{agency}/incar', [AgencyController::class, 'toggleTarget'])->name('toggle');
         });
 
-        Route::get('/peringkat', LeaderboardController::class)->name('leaderboard');
+        Route::get('/peringkat', [LeaderboardController::class, 'index'])->name('leaderboard');
+        Route::put('/peringkat/anonim', [LeaderboardController::class, 'updateAnonymity'])
+            ->middleware('role:'.AppPermissions::ROLE_PESERTA)
+            ->name('leaderboard.anonymity');
 
         Route::prefix('tryout')->name('tryout.')->group(function () {
             Route::get('/', [QuizController::class, 'index'])->name('index');

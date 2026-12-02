@@ -31,7 +31,10 @@ class AnnouncementController extends Controller
 
         return view('berita.show', [
             'announcement' => $announcement,
-            'related'      => $related,
+            'related' => $related,
+            'readingMinutes' => max(1, (int) ceil(str_word_count(strip_tags($announcement->bodyHtml())) / 200)),
+            'previous' => Announcement::published()->where('published_at', '<', $announcement->published_at)->latest('published_at')->first(),
+            'next' => Announcement::published()->where('published_at', '>', $announcement->published_at)->oldest('published_at')->first(),
         ]);
     }
 }
