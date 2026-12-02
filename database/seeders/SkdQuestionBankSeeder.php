@@ -50,6 +50,8 @@ class SkdQuestionBankSeeder extends Seeder
                 'show_discussion' => true,
                 'status' => 'dipublikasikan',
             ]);
+
+            (new SubtestTryoutSeeder)->run();
         });
     }
 
