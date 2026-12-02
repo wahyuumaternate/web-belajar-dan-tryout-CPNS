@@ -28,7 +28,7 @@ class SkdDemoSeeder extends Seeder
         }
 
         if (Agency::doesntExist()) {
-            $this->seedAgencies();
+            $this->call(BknAgencySeeder::class);
         }
 
         if (Question::doesntExist()) {
@@ -41,29 +41,6 @@ class SkdDemoSeeder extends Seeder
 
         if (Announcement::doesntExist()) {
             $this->call(BknNewsSeeder::class);
-        }
-    }
-
-    private function seedAgencies(): void
-    {
-        // Angka contoh; ganti dengan data resmi SSCASN tahun berjalan.
-        $agencies = [
-            ['Kementerian Keuangan', 1200, 25000, 21000],
-            ['Kementerian Hukum', 800, 18000, 15500],
-            ['Badan Kepegawaian Negara', 150, 6000, 5100],
-            ['Pemerintah Provinsi Maluku Utara', 300, 4500, 3900],
-            ['Pemerintah Kota Ternate', 120, 2100, 1800],
-        ];
-
-        foreach ($agencies as [$name, $quota, $applicants, $submitted]) {
-            Agency::create([
-                'name' => $name,
-                'slug' => Str::slug($name),
-                'quota' => $quota,
-                'applicant_count' => $applicants,
-                'submitted_count' => $submitted,
-                'is_active' => true,
-            ]);
         }
     }
 

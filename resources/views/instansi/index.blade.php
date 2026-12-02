@@ -89,7 +89,7 @@
                     <dl class="mt-5 grid grid-cols-3 gap-2 text-center">
                         <div class="rounded-xl bg-slate-50 px-2 py-3">
                             <dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Kuota</dt>
-                            <dd class="mt-0.5 text-lg font-extrabold tabular-nums text-slate-900">{{ $fmt($agency->quota) }}</dd>
+                            <dd class="mt-0.5 text-lg font-extrabold tabular-nums text-slate-900">{{ $agency->quota > 0 ? $fmt($agency->quota) : '—' }}</dd>
                         </div>
                         <div class="rounded-xl bg-slate-50 px-2 py-3">
                             <dt class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Pelamar</dt>

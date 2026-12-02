@@ -56,7 +56,7 @@
                             @endphp
                             <tr class="hover:bg-slate-50/70">
                                 <td class="px-5 py-3.5 font-semibold text-slate-900">{{ $agency->name }}</td>
-                                <td class="px-5 py-3.5 text-right tabular-nums">{{ number_format($agency->quota, 0, ',', '.') }}</td>
+                                <td class="px-5 py-3.5 text-right tabular-nums">{{ $agency->quota > 0 ? number_format($agency->quota, 0, ',', '.') : '—' }}</td>
                                 <td class="px-5 py-3.5 text-right tabular-nums">{{ number_format($agency->applicant_count, 0, ',', '.') }}</td>
                                 <td class="px-5 py-3.5 text-right tabular-nums">{{ number_format($agency->submitted_count, 0, ',', '.') }}</td>
                                 <td class="px-5 py-3.5"><x-dashboard.status-dot :active="$agency->is_active" :label="$agency->is_active ? 'Tampil' : 'Disembunyikan'" /></td>
