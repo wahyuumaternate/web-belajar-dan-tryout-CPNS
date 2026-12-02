@@ -35,7 +35,7 @@ class LoginRequest extends FormRequest
     }
 
     /**
-     * Peserta masuk dengan email (NIK tidak dipakai untuk login karena disimpan terenkripsi).
+     * Login email & kata sandi hanya untuk super admin.
      */
     public function loginIdentifierField(): string
     {
@@ -71,6 +71,11 @@ class LoginRequest extends FormRequest
 
         if ($message = $user->loginBlockedMessage()) {
             throw ValidationException::withMessages(['email' => $message]);
+        }
+
+        // Email & kata sandi khusus super admin; peserta masuk lewat Google.
+        if (! $user->isSuperAdmin()) {
+            throw ValidationException::withMessages(['email' => 'Peserta masuk menggunakan akun Google.']);
         }
 
         return $user;

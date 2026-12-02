@@ -25,19 +25,31 @@ class GoogleController extends Controller
             ->orWhere('email', $googleUser->getEmail())
             ->first();
 
+        if ($user?->isSuperAdmin()) {
+            // Super admin hanya masuk dengan email & kata sandi (plus OTP).
+            return redirect()->route('login')->withErrors(['email' => 'Akun super admin masuk dengan email dan kata sandi.']);
+        }
+
         if ($user) {
             if (! $user->google_id) {
-                $user->update(['google_id' => $googleUser->getId()]);
+                $user->google_id = $googleUser->getId();
             }
+
+            // Peserta terdaftar langsung tanpa persetujuan; akun lama yang masih menunggu ikut diaktifkan.
+            if ($user->isPending()) {
+                $user->status = 'aktif';
+            }
+
+            $user->save();
         } else {
-            // Pendaftaran tertutup: akun Google baru juga menunggu persetujuan super admin (PRD AUTH-01).
+            // Peserta masuk hanya lewat Google dan langsung terdaftar aktif.
             $user = new User([
                 'name' => $googleUser->getName() ?: $googleUser->getNickname(),
                 'email' => $googleUser->getEmail(),
                 'google_id' => $googleUser->getId(),
                 'password' => Str::password(32),
             ]);
-            $user->status = 'menunggu';
+            $user->status = 'aktif';
             $user->email_verified_at = now();
             $user->save();
 

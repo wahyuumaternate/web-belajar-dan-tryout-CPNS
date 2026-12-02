@@ -3,7 +3,7 @@ peserta dan super admin
 
 buat halaman detail berita yang keren
 
-buat lebih
+buat lebih keren
 http://127.0.0.1:8000/dashboard/admin/faqs
 
 pada
@@ -11,3 +11,4 @@ http://127.0.0.1:8000/dashboard/admin/instansi
 ambil datanya dari foto
 
 buat agar bisa anonim
+

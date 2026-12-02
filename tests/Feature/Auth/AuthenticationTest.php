@@ -23,7 +23,7 @@ class AuthenticationTest extends TestCase
     {
         Mail::fake();
 
-        $user = User::factory()->create();
+        $user = User::factory()->superAdmin()->create();
 
         $response = $this->post('/login', [
             'email' => $user->email,
@@ -39,7 +39,7 @@ class AuthenticationTest extends TestCase
     {
         Mail::fake();
 
-        $user = User::factory()->create();
+        $user = User::factory()->superAdmin()->create();
 
         $this->post('/login', [
             'email' => $user->email,
@@ -63,7 +63,7 @@ class AuthenticationTest extends TestCase
     {
         Mail::fake();
 
-        $user = User::factory()->create();
+        $user = User::factory()->superAdmin()->create();
 
         $this->post('/login', [
             'email' => $user->email,
@@ -90,7 +90,7 @@ class AuthenticationTest extends TestCase
     {
         config(['dev.skip_otp' => true]);
 
-        $user = User::factory()->create();
+        $user = User::factory()->superAdmin()->create();
 
         $response = $this->post('/login', [
             'email' => $user->email,
@@ -106,7 +106,7 @@ class AuthenticationTest extends TestCase
         config(['dev.skip_otp' => false]);
         Mail::fake();
 
-        $user = User::factory()->create();
+        $user = User::factory()->superAdmin()->create();
 
         $response = $this->post('/login', [
             'email' => $user->email,
@@ -119,7 +119,7 @@ class AuthenticationTest extends TestCase
 
     public function test_users_can_not_authenticate_with_invalid_password(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->superAdmin()->create();
 
         $this->post('/login', [
             'email' => $user->email,
@@ -131,11 +131,27 @@ class AuthenticationTest extends TestCase
 
     public function test_users_can_logout(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->superAdmin()->create();
 
         $response = $this->actingAs($user)->post('/logout');
 
         $this->assertGuest();
         $response->assertRedirect(route('login'));
+    }
+
+    public function test_peserta_cannot_log_in_with_email_and_password(): void
+    {
+        $user = User::factory()->peserta()->create();
+
+        $this->post('/login', ['email' => $user->email, 'password' => 'password'])
+            ->assertSessionHasErrors(['email' => 'Peserta masuk menggunakan akun Google.']);
+
+        $this->assertGuest();
+    }
+
+    public function test_register_page_no_longer_exists(): void
+    {
+        $this->get('/register')->assertNotFound();
+        $this->get('/login')->assertOk()->assertSee('Masuk dengan Google')->assertDontSee('Daftar sekarang');
     }
 }
