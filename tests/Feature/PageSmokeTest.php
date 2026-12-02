@@ -46,7 +46,7 @@ class PageSmokeTest extends TestCase
         $ongoing = app(QuizAttemptService::class)->start($quiz, $peserta);
 
         $pesertaPages = [
-            route('dashboard'), route('profile.edit'), route('account.edit'), route('help.bantuan'),
+            route('dashboard'), route('account.edit'), route('help.bantuan'),
             route('tryout.index'), route('tryout.show', $quiz), route('tryout.attempt', $ongoing), route('tryout.result', $finished),
             route('hasil.index'), route('leaderboard'), route('leaderboard', ['tryout' => $quiz->slug, 'instansi' => $agency->slug]),
             route('materi.index'), route('materi.index', ['subtes' => Skd::TKP]), route('materi.show', $material),

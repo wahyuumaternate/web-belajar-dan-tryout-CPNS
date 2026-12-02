@@ -57,13 +57,12 @@
         : [
             ['label' => 'Ruang peserta', 'items' => [
                 $item('dashboard', 'Beranda', route('dashboard'), 'grid'),
-                $item('profil', 'Profil & biodata', route('profile.edit'), 'user'),
             ]],
             ['label' => 'Latihan SKD', 'items' => [
                 $item('tryout', 'Tryout CAT', route('tryout.index'), 'monitor'),
+                $item('materi', 'Materi belajar', route('materi.index'), 'book'),
                 $item('hasil', 'Nilai & perkembangan', route('hasil.index'), 'chart'),
                 $item('peringkat', 'Leaderboard', route('leaderboard'), 'trophy'),
-                $item('materi', 'Materi belajar', route('materi.index'), 'book'),
             ]],
             ['label' => 'Informasi', 'items' => [
                 $item('instansi', 'Instansi & formasi', route('instansi.index'), 'target'),

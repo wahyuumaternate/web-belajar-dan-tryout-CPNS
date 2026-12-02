@@ -27,7 +27,7 @@
 
     <p class="mt-3 text-center text-xs text-slate-500">Peserta cukup masuk dengan akun Google, akun langsung aktif tanpa menunggu persetujuan.</p>
 
-    <details class="mt-8 rounded-xl border border-slate-200 px-4 py-3" @if ($errors->any() || $devAutofill) open @endif>
+    <details class="mt-8 rounded-xl border border-slate-200 px-4 py-3" @if ($errors->any()) open @endif>
         <summary class="cursor-pointer text-sm font-semibold text-slate-700">Masuk sebagai super admin</summary>
     <form method="POST" action="{{ route('login') }}" class="mt-4 space-y-5">
             @csrf

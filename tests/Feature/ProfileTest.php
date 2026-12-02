@@ -13,33 +13,35 @@ class ProfileTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_profile_page_is_displayed(): void
+    public function test_old_profile_url_redirects_to_account_settings(): void
     {
-        $user = User::factory()->create();
-
-        $response = $this
-            ->actingAs($user)
-            ->get('/dashboard/profile');
-
-        $response->assertOk();
+        $this->actingAs(User::factory()->create())->get('/dashboard/profile')->assertRedirect(route('account.edit'));
     }
 
-    public function test_account_settings_page_shows_password_and_deletion_but_not_profile_fields(): void
+    public function test_account_settings_holds_profile_password_and_deletion_for_super_admin(): void
     {
-        $user = User::factory()->create();
+        $admin = User::factory()->superAdmin()->create();
 
-        $this->actingAs($user)
+        $this->actingAs($admin)
             ->get(route('account.edit'))
             ->assertOk()
+            ->assertSee('name="whatsapp"', false)
             ->assertSee('name="current_password"', false)
-            ->assertSee(route('profile.destroy'), false)
-            ->assertDontSee('name="whatsapp"', false);
+            ->assertSee(route('profile.destroy'), false);
+    }
 
-        $this->actingAs($user)
-            ->get(route('profile.edit'))
+    public function test_account_settings_for_peserta_has_profile_and_targets_but_no_password(): void
+    {
+        $peserta = User::factory()->peserta()->create();
+
+        $this->actingAs($peserta)
+            ->get(route('account.edit'))
             ->assertOk()
             ->assertSee('name="whatsapp"', false)
+            ->assertSee('Instansi incaran')
             ->assertDontSee('name="current_password"', false);
+
+        $this->actingAs($peserta)->get(route('dashboard'))->assertDontSee('Profil &amp; biodata', false);
     }
 
     public function test_profile_information_can_be_updated(): void
@@ -55,7 +57,7 @@ class ProfileTest extends TestCase
 
         $response
             ->assertSessionHasNoErrors()
-            ->assertRedirect('/dashboard/profile');
+            ->assertRedirect(route('account.edit'));
 
         $user->refresh();
 
@@ -84,7 +86,7 @@ class ProfileTest extends TestCase
     {
         $user = User::factory()->peserta()->create(['education' => 's1', 'province' => 'Maluku Utara']);
 
-        $this->actingAs($user)->get(route('profile.edit'))
+        $this->actingAs($user)->get(route('account.edit'))
             ->assertOk()
             ->assertDontSee('name="nik"', false)
             ->assertDontSee('name="birth_date"', false)
@@ -96,7 +98,7 @@ class ProfileTest extends TestCase
             'nik' => '8271011705980001',
             'education' => 'sma',
             'whatsapp' => '081200000000',
-        ]))->assertSessionHasNoErrors()->assertRedirect('/dashboard/profile');
+        ]))->assertSessionHasNoErrors()->assertRedirect(route('account.edit'));
 
         $user->refresh();
         $this->assertNull($user->nik);
@@ -178,7 +180,7 @@ class ProfileTest extends TestCase
 
         $response
             ->assertSessionHasNoErrors()
-            ->assertRedirect('/dashboard/profile');
+            ->assertRedirect(route('account.edit'));
 
         $this->assertNotNull($user->refresh()->email_verified_at);
     }
@@ -207,14 +209,14 @@ class ProfileTest extends TestCase
 
         $response = $this
             ->actingAs($user)
-            ->from('/dashboard/profile')
+            ->from(route('account.edit'))
             ->delete('/dashboard/profile', [
                 'password' => 'wrong-password',
             ]);
 
         $response
             ->assertSessionHasErrorsIn('userDeletion', 'password')
-            ->assertRedirect('/dashboard/profile');
+            ->assertRedirect(route('account.edit'));
 
         $this->assertNotNull($user->fresh());
     }

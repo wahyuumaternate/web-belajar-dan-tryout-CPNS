@@ -46,8 +46,11 @@ class LeaderboardAndAgencyTest extends TestCase
 
         $this->actingAs($peserta)->get(route('instansi.index'))
             ->assertOk()
-            ->assertSeeInOrder(['Nama Instansi', 'Jumlah Kuota', 'Jumlah Pelamar', 'Sudah Submit'])
-            ->assertSeeInOrder(['Kementerian Uji', '1.250', '34.567', '29.876']);
+            ->assertSeeInOrder(['Kementerian Uji', 'Kuota', '1.250', 'Pelamar', '34.567', 'Submit', '29.876', '86%']);
+
+        Agency::factory()->create(['name' => 'Badan Kecil', 'quota' => 5, 'applicant_count' => 10, 'submitted_count' => 1]);
+        $this->actingAs($peserta)->get(route('instansi.index', ['urut' => 'kuota']))->assertSeeInOrder(['Kementerian Uji', 'Badan Kecil']);
+        $this->actingAs($peserta)->get(route('instansi.index', ['urut' => 'nama']))->assertSeeInOrder(['Badan Kecil', 'Kementerian Uji']);
     }
 
     public function test_hidden_agencies_are_not_listed_or_targetable(): void

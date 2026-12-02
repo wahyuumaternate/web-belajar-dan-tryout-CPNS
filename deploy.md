@@ -1,175 +1,165 @@
-# Tutorial Deploy — TIFA MALUT
+# Tutorial Deploy — Tongkrongan IT (Belajar & Tryout SKD CPNS)
 
-Dokumen ini menjelaskan cara deploy aplikasi ke server production, baik secara
-otomatis (lewat GitHub Actions) maupun manual (lewat SSH langsung).
+Dokumen ini menjelaskan cara deploy aplikasi ke server production, baik otomatis
+(lewat GitHub Actions) maupun manual (lewat SSH).
 
 ## 1. Arsitektur deploy
 
-- **Repo**: `https://github.com/aryddntaabbss/bimbel-bkd-malut`
-- **Server production**: `ssh root@187.124.139.193`, path aplikasi di
-  `/var/www/tifa`.
-- **Trigger otomatis**: setiap push ke branch `main` menjalankan workflow
-  `.github/workflows/deploy.yml`.
-- **Server tujuan**: ditentukan oleh GitHub Secrets `VPS_HOST`, `VPS_USER`,
-  `VPS_PORT`, `VPS_APP_PATH` — **bukan** di-hardcode di repo. Jika server
-  production pindah, cukup update secrets ini, tidak perlu ubah workflow.
-- **Proses**: build asset frontend di CI → upload file via `rsync` → jalankan
-  `deploy/deploy.sh` di server lewat SSH.
+- **Repo**: `https://github.com/wahyuumaternate/web-belajar-dan-tryout-CPNS`
+- **Branch production**: `master`.
+- **Server & path aplikasi**: ditentukan oleh GitHub Secrets `VPS_HOST`,
+  `VPS_USER`, `VPS_PORT`, `VPS_APP_PATH` (contoh path: `/var/www/tryout-cpns`).
+  Tidak di-hardcode di repo; kalau server pindah, cukup ganti secrets.
+- **Workflow**: `.github/workflows/deploy.yml`
+  1. Job `test`: `composer install`, `npm run build`, `php artisan test`.
+  2. Job `deploy` (hanya jika test lolos): build asset → `rsync` ke server →
+     jalankan `deploy/deploy.sh` lewat SSH.
+  Selama secrets `VPS_*` belum diisi, job deploy otomatis **dilewati** (test tetap jalan).
 
-File yang **tidak pernah** diupload (lihat exclude di workflow & contoh rsync
-di bawah): `.git/`, `.github/`, `.env`, `storage/`, `vendor/`,
-`node_modules/`, `public/storage` (symlink storage publik).
+File yang **tidak pernah** diupload: `.git/`, `.github/`, `.env`, `storage/`,
+`vendor/`, `node_modules/`, `public/storage`, serta folder sumber PDF
+`PAKET BELAJAR DAN SOAL/` dan `SOAL & LATIHAN/` (besar & berlisensi, juga tidak ada di Git).
 
-## 2. Deploy otomatis (cara normal sehari-hari)
+### Secrets GitHub yang dibutuhkan
+
+Isi di **Settings → Secrets and variables → Actions**:
+
+| Secret | Isi |
+| --- | --- |
+| `VPS_HOST` | IP/domain server |
+| `VPS_USER` | User SSH (mis. `root` atau `deploy`) |
+| `VPS_PORT` | Port SSH, biasanya `22` |
+| `VPS_APP_PATH` | Path aplikasi di server, mis. `/var/www/tryout-cpns` |
+| `VPS_SSH_KEY` | Private key SSH yang public key-nya ada di `~/.ssh/authorized_keys` server |
+| `VPS_KNOWN_HOSTS` | Hasil `ssh-keyscan -p PORT HOST` |
+
+## 2. Deploy otomatis (cara normal)
 
 ```bash
-git push origin main
+git push origin master
 ```
 
-Push ke `main` otomatis men-trigger workflow. Pantau progres & hasilnya di
-tab **Actions** pada repo GitHub. Workflow akan:
+Pantau di tab **Actions**. Sebelum push, pastikan lolos lokal:
 
-1. `npm ci && npm run build` — build ulang asset (CSS/JS) di runner CI.
-2. `rsync` seluruh project (minus file yang di-exclude) ke `$VPS_APP_PATH`.
-3. SSH ke server lalu jalankan `bash ./deploy/deploy.sh`.
+```bash
+php artisan test --compact
+vendor/bin/pint --dirty
+npm run build
+```
 
-Tidak perlu SSH manual untuk kasus ini — cukup pastikan kode sudah lolos test
-lokal sebelum push (`php artisan test`, `vendor/bin/pint --dirty`,
-`npm run build`).
-
-Bisa juga trigger manual tanpa push baru lewat tab **Actions → BIMBEL-BKD-MALUT
-CI/CD → Run workflow** (workflow_dispatch), berguna untuk re-deploy komit yang
-sama (misal setelah ganti secrets).
+Re-deploy komit yang sama: **Actions → Tryout SKD CPNS CI/CD → Run workflow**.
 
 ## 3. Deploy manual (lewat SSH)
 
-Dipakai saat: workflow CI tidak tersedia/gagal, atau perlu deploy dari mesin
-lokal untuk debugging cepat. Ganti `user@host` dan path sesuai server tujuan.
+Dipakai bila workflow belum disetel/gagal. Ganti `user@SERVER_IP` dan path.
 
 ```bash
-# 1. Build asset frontend dulu di lokal
+# 1. Build asset di lokal (public/build tidak ada di Git)
 npm run build
 
-# 2. Upload kode (jangan timpa .env, storage, vendor, node_modules)
+# 2. Upload kode
 rsync -az --delete \
-  --exclude='.git/' \
-  --exclude='.github/' \
-  --exclude='.env' \
-  --exclude='storage/' \
-  --exclude='vendor/' \
-  --exclude='node_modules/' \
-  --exclude='public/storage' \
-  --exclude='public/hot' \
+  --exclude='.git/' --exclude='.github/' --exclude='.env' \
+  --exclude='storage/' --exclude='vendor/' --exclude='node_modules/' \
+  --exclude='public/storage' --exclude='public/hot' \
   --exclude='bootstrap/cache/*.php' \
-  ./ root@SERVER_IP:/var/www/tifa/
+  --exclude='PAKET BELAJAR DAN SOAL/' --exclude='SOAL & LATIHAN/' \
+  ./ user@SERVER_IP:/var/www/tryout-cpns/
 
-# 3. Jalankan skrip deploy di server
-ssh root@SERVER_IP 'cd /var/www/tifa && bash ./deploy/deploy.sh'
+# 3. Jalankan skrip deploy
+ssh user@SERVER_IP 'cd /var/www/tryout-cpns && bash ./deploy/deploy.sh'
 
-# 4. Pastikan storage & cache bisa ditulis oleh web server
-ssh root@SERVER_IP 'chown -R www-data:www-data /var/www/tifa/storage /var/www/tifa/bootstrap/cache'
+# 4. Hak akses storage & cache
+ssh user@SERVER_IP 'chown -R www-data:www-data /var/www/tryout-cpns/storage /var/www/tryout-cpns/bootstrap/cache'
 ```
 
-**Selalu `npm run build` sebelum rsync.** `public/build/` diabaikan oleh Git
-(lihat `.gitignore`), jadi asset terkompilasi tidak ikut saat `git push` —
-harus dibangun ulang dan diupload manual tiap kali ada perubahan CSS/JS saat
-deploy manual. Deploy otomatis lewat GitHub Actions sudah menangani ini
-sendiri di langkah `npm run build`.
-
-> **Uji dulu dengan dry-run** sebelum upload sungguhan, supaya tahu persis
-> file apa yang akan berubah/terhapus di server:
->
-> ```bash
-> rsync -azn --delete --itemize-changes \
->   --exclude='.git/' --exclude='.github/' --exclude='.env' \
->   --exclude='storage/' --exclude='vendor/' --exclude='node_modules/' \
->   --exclude='public/storage' --exclude='public/hot' \
->   --exclude='bootstrap/cache/*.php' \
->   ./ root@SERVER_IP:/var/www/tifa/
-> ```
+> **Dry-run dulu** untuk melihat file yang akan berubah/terhapus: tambahkan
+> `-n --itemize-changes` pada perintah rsync di atas.
 
 ## 4. Apa yang dilakukan `deploy/deploy.sh`
 
-Skrip ini jalan **di server**, setelah file terupload:
+Jalan **di server** setelah file terupload:
 
-1. `php artisan down` — aktifkan mode maintenance (otomatis `up` lagi di akhir
-   lewat `trap`, bahkan kalau skrip gagal di tengah jalan).
-2. `composer install --no-dev --optimize-autoloader` — install dependency PHP
-   production saja (tanpa Faker, dsb — lihat catatan Faker di bagian 6).
-3. `php artisan migrate --force` — jalankan migrasi database yang belum jalan.
-4. `php artisan optimize:clear` lalu `config:cache`, `route:cache`,
-   `view:cache` — bersihkan & bangun ulang semua cache. **Wajib** setelah
-   ubah apapun di `.env` atau `config/*.php`, karena `config:cache` membekukan
-   nilai env saat itu juga.
-5. `chmod -R ug+rwX storage bootstrap/cache` — pastikan folder writable.
-6. `php artisan storage:link || true` — buat symlink `public/storage` kalau
-   belum ada (error "link already exists" saat run ulang itu normal, aman
-   diabaikan).
+1. `php artisan down` (otomatis `up` lagi di akhir lewat `trap`, walau gagal di tengah).
+2. `composer install --no-dev --optimize-autoloader`.
+3. `php artisan migrate --force`.
+4. `optimize:clear` lalu `config:cache`, `route:cache`, `view:cache`.
+5. `chmod -R ug+rwX storage bootstrap/cache`.
+6. `php artisan storage:link || true` (pesan "link already exists" normal).
+7. `php artisan queue:restart` agar worker antrean memakai kode baru.
 
 ## 5. Setup server pertama kali
 
-Langkah ini **hanya sekali** saat server masih kosong / baru.
+Hanya sekali saat server masih kosong. Kebutuhan: PHP 8.3 (ekstensi `mbstring`,
+`pdo_mysql`/`pdo_pgsql`, `gd`, `zip`, `bcmath`), Composer, Node 20, MySQL/PostgreSQL,
+Nginx/Apache dengan document root ke `public/`, dan HTTPS.
 
 ```bash
-ssh root@SERVER_IP
-cd /var/www/tifa   # atau path project sesuai VPS_APP_PATH
+ssh user@SERVER_IP
+cd /var/www/tryout-cpns
 
-# 1. Isi .env (tidak pernah diupload otomatis, harus dibuat manual)
+# 1. .env (tidak pernah diupload, buat manual) — lihat bagian 7
 cp .env.example .env
 php artisan key:generate
-nano .env   # isi DB_*, APP_URL, MAIL_*, dll — lihat bagian 7
+nano .env
 
-# 2. Install dependency
+# 2. Dependency
 composer install --no-interaction --prefer-dist --optimize-autoloader --no-dev
 npm ci && npm run build
 
-# 3. Migrasi + seed role (wajib, berisi role & permission dasar)
+# 3. Migrasi + data awal — lihat bagian 6
 php artisan migrate --force
 php artisan db:seed --class=RoleSeeder --force
 
-# 4. Buat akun pertama (super admin) — lihat bagian 8
-php artisan tinker
+# 4. Akun super admin pertama — lihat bagian 8
 
-# 5. Cache & link storage
+# 5. Cache & storage
 php artisan config:cache && php artisan route:cache && php artisan view:cache
 php artisan storage:link
 chown -R www-data:www-data storage bootstrap/cache
 ```
 
-Setelah ini, update terusnya cukup lewat workflow (`git push origin main`)
-atau deploy manual (bagian 3) — tidak perlu ulang setup di atas.
+### Scheduler (wajib)
 
-## 6. Isi data contoh (dummy) ke production
+Percobaan tryout yang waktunya habis ditutup & dinilai otomatis oleh perintah
+terjadwal `kuis:tutup-kedaluwarsa` (tiap menit). Tambahkan cron (`crontab -e -u www-data`):
 
-Beberapa seeder di `database/seeders/` butuh Faker (`fakerphp/faker`), yang
-**tidak terpasang** di production karena `composer install --no-dev`. Jangan
-jalankan seeder berikut langsung di production — akan error `Class "Faker\\..."
-not found`:
-
-- `DatabaseSeeder` (memanggil banyak seeder dev sekaligus)
-- `TryoutDemoSeeder`
-- (seeder lain yang pakai factory `::factory()`)
-
-**Untuk production, pakai `ProductionDemoSeeder`** — ditulis khusus tanpa
-Faker, dan aman dijalankan berkali-kali (setiap bagian dicek dulu, dilewati
-kalau datanya sudah ada, jadi tidak membuat duplikat).
-
-Urutan seeder yang aman untuk production (dari database kosong):
-
-```bash
-php artisan db:seed --class=RoleSeeder --force
-php artisan db:seed --class=SchoolSeeder --force
-php artisan db:seed --class=HelpDemoSeeder --force
-php artisan db:seed --class=DocumentTypeSeeder --force
-php artisan db:seed --class=ProductionDemoSeeder --force
+```
+* * * * * cd /var/www/tryout-cpns && php artisan schedule:run >> /dev/null 2>&1
 ```
 
-`ProductionDemoSeeder` mengisi: detail & jadwal sekolah, bank soal (TWK/TIU/
-TKP/TKBI dengan tingkat kesulitan dan pembahasan), beberapa tryout contoh
-(termasuk mode "acak soal per peserta"), berita, dan materi belajar. Semua
-konten contoh ditandai sebagai data dummy di isinya.
+### Queue worker
 
-Setelah seed, jangan lupa:
+`QUEUE_CONNECTION=database`. Jalankan worker lewat Supervisor/systemd:
+
+```
+php /var/www/tryout-cpns/artisan queue:work --sleep=3 --tries=3 --max-time=3600
+```
+
+## 6. Isi data awal
+
+Semua seeder di bawah **tanpa Faker**, aman dijalankan di production dan aman
+diulang (bagian yang sudah ada dilewati), kecuali yang ditandai ⚠️.
+
+```bash
+php artisan db:seed --class=RoleSeeder --force        # peran super-admin & peserta
+php artisan db:seed --class=SkdDemoSeeder --force     # ambang batas, instansi contoh, bank soal + "Tryout SKD 1", berita BKN (bila masih kosong)
+php artisan db:seed --class=HelpDemoSeeder --force    # FAQ & kontak CS (bila masih kosong)
+```
+
+Seeder lain yang berguna:
+
+| Seeder | Fungsi |
+| --- | --- |
+| `SkdQuestionBankSeeder` ⚠️ | **Menghapus semua soal, tryout, dan percobaan**, lalu mengisi ulang bank soal (1.089 soal dari `database/seeders/data/*.json`) + "Tryout SKD 1". Jangan dijalankan bila peserta sudah mengerjakan tryout. |
+| `SimulasiCpns2024QuestionSeeder` | Menambahkan soal TWK/TIU Simulasi CPNS 2024 tanpa menghapus soal lain (tidak menggandakan). |
+| `BknNewsSeeder` | Mengisi/memperbarui berita dari rilis resmi BKN. |
+| `PaketBelajarMaterialSeeder` ⚠️ | **Menghapus semua materi** lalu mengunggah 18 PDF bab. Butuh folder `PAKET BELAJAR DAN SOAL/` di akar project — upload manual dulu: `rsync -az "PAKET BELAJAR DAN SOAL/" user@SERVER_IP:"/var/www/tryout-cpns/PAKET BELAJAR DAN SOAL/"` |
+
+**Jangan** jalankan `DatabaseSeeder` di production: ia juga membuat akun demo
+`peserta@example.com` dengan password bawaan.
+
+Setelah seed:
 
 ```bash
 php artisan optimize:clear && php artisan config:cache && php artisan route:cache && php artisan view:cache
@@ -179,31 +169,28 @@ php artisan optimize:clear && php artisan config:cache && php artisan route:cach
 
 | Variabel | Keterangan |
 | --- | --- |
-| `APP_ENV` | Harus `production` di server live. |
-| `APP_DEBUG` | Harus `false` di server live (jangan bocorkan stack trace). |
-| `APP_URL` | URL publik aplikasi, mis. `https://tifa.heartware.digital`. |
-| `DB_CONNECTION`, `DB_DATABASE`, dst | Koneksi database (project ini pakai PostgreSQL). |
-| `MAIL_MAILER` | Kalau masih `log`, OTP email tidak benar-benar terkirim — lihat catatan di bawah. |
-| `TWO_FACTOR_ENABLED` | `true` (default) = login wajib OTP email. Set `false` untuk **melewati OTP sementara** — hanya dipakai kalau `MAIL_MAILER` belum dikonfigurasi beneran, dan harus dikembalikan ke `true` begitu email sudah jalan. |
+| `APP_NAME` | `"Tongkrongan IT"` |
+| `APP_ENV` / `APP_DEBUG` | `production` / `false` |
+| `APP_URL` | URL publik HTTPS, mis. `https://bismillah-pns.heartware.digital` |
+| `DB_CONNECTION`, `DB_*` | `mysql` atau `pgsql` beserta kredensialnya. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Dari Google Cloud Console (OAuth client "Web application"). **Wajib** — peserta hanya bisa masuk lewat Google. |
+| `GOOGLE_REDIRECT_URI` | `${APP_URL}/auth/google/callback` — harus sama persis dengan "Authorized redirect URI" di Google Console. |
+| `MAIL_MAILER`, `MAIL_*` | SMTP sungguhan. Kode OTP login super admin dikirim lewat email; dengan `log` OTP tidak terkirim. |
+| `TWO_FACTOR_ENABLED` | `true` (default) = login super admin wajib OTP. `false` hanya sementara selama SMTP belum siap. |
+| `QUEUE_CONNECTION` | `database` (butuh queue worker, bagian 5). |
 
-**Setiap kali `.env` diubah di server**, wajib jalankan ulang:
+**Setiap kali `.env` diubah**, jalankan `php artisan config:cache`.
 
-```bash
-php artisan config:cache
-```
+## 8. Akun
 
-Kalau tidak, aplikasi tetap pakai nilai config lama yang sudah dibekukan.
-
-## 8. Membuat akun (super admin / peserta) langsung di server
-
-Dipakai saat perlu akun pertama atau akun tambahan tanpa lewat form
-pendaftaran. Jalankan di server:
+- **Peserta** tidak perlu dibuatkan akun: cukup klik **Masuk dengan Google**,
+  akun langsung aktif tanpa persetujuan.
+- **Super admin** masuk dengan email + kata sandi (+ OTP email) lewat bagian
+  "Masuk sebagai super admin" di halaman login. Buat akun pertama di server:
 
 ```bash
 php artisan tinker
 ```
-
-Lalu di dalam tinker:
 
 ```php
 $admin = \App\Models\User::updateOrCreate(
@@ -212,40 +199,25 @@ $admin = \App\Models\User::updateOrCreate(
 );
 $admin->forceFill(['email_verified_at' => now(), 'status' => 'aktif'])->save();
 $admin->syncRoles(['super-admin']);
-
-$peserta = \App\Models\User::updateOrCreate(
-    ['email' => 'peserta@contoh.id'],
-    ['name' => 'Peserta Demo', 'password' => 'ISI_PASSWORD_KUAT']
-);
-$peserta->forceFill(['email_verified_at' => now(), 'status' => 'aktif'])->save();
-$peserta->syncRoles(['peserta']);
 ```
 
-Role yang tersedia ada di `App\Support\AppPermissions::SYSTEM_ROLES` (antara
-lain `super-admin`, `peserta`, `pimpinan`, dll — sesuaikan dengan kebutuhan).
+Hanya ada dua peran: `super-admin` dan `peserta`
+(`App\Support\AppPermissions::SYSTEM_ROLES`). Super admin tidak bisa masuk lewat Google.
 
-> **Jangan bagikan password lewat pesan yang membungkusnya dengan backtick
-> tunggal** (format <code>&#96;password&#96;</code>). Di WhatsApp, backtick tunggal tidak
-> diformat jadi monospace — karakter backtick-nya ikut terkirim apa adanya,
-> dan kalau di-copy-paste utuh akan membuat login gagal karena password
-> dianggap salah. Kirim password sebagai teks polos saja.
+> Kirim password sebagai teks polos. Di WhatsApp, backtick tunggal ikut
+> terkirim dan membuat login gagal bila di-copy-paste.
 
 ## 9. Troubleshooting cepat
 
-- **Push ke `main` tidak ter-deploy** → cek tab Actions, kemungkinan secrets
-  (`VPS_SSH_KEY`, `VPS_HOST`, dll) salah/kadaluarsa, atau `VPS_KNOWN_HOSTS`
-  tidak cocok dengan host key server saat ini.
-- **Error `Class "Faker\..." not found` saat seed** → sedang menjalankan
-  seeder dev (butuh `composer install` dengan `--dev`) di server production.
-  Pakai `ProductionDemoSeeder`, bukan `DatabaseSeeder`/`TryoutDemoSeeder`.
-- **Perubahan `.env` tidak berefek** → lupa `php artisan config:cache` ulang
-  setelah edit `.env`.
-- **`ERROR The [public/storage] link already exists`** saat `deploy.sh` jalan
-  → bukan error sungguhan, symlink memang sudah ada dari deploy sebelumnya.
-  Aman diabaikan, deploy tetap lanjut (skrip punya `|| true`).
-- **Login selalu gagal padahal yakin password benar** → kemungkinan besar
-  karakter tambahan ikut ter-copy (backtick, spasi di awal/akhir). Coba ganti
-  password baru dan ketik ulang manual, jangan copy-paste dari pesan berformat.
-- **Mau tahu apa yang akan berubah sebelum upload sungguhan** → selalu jalankan
-  rsync dengan tambahan flag `-n` (dry-run) dan `--itemize-changes` dulu, baru
-  hapus `-n` kalau hasilnya sesuai ekspektasi.
+- **Push ke `master` tidak ter-deploy** → cek tab Actions: test gagal, secrets
+  `VPS_*` belum diisi/salah, atau `VPS_KNOWN_HOSTS` tidak cocok dengan host key server.
+- **"Masuk dengan Google" error `redirect_uri_mismatch`** → `GOOGLE_REDIRECT_URI`
+  tidak sama dengan URI di Google Console (perhatikan `https` dan tanpa garis miring di akhir), lalu `config:cache`.
+- **Super admin tidak menerima OTP** → `MAIL_MAILER` masih `log` atau SMTP salah.
+- **Tryout yang waktunya habis tidak tertutup** → cron `schedule:run` belum dipasang.
+- **Materi PDF tidak bisa dibuka (404)** → berkas ada di `storage/app/private/learning-materials`;
+  pastikan folder `storage/` tidak ikut terhapus saat deploy dan hak aksesnya milik `www-data`.
+- **Perubahan `.env` tidak berefek** → lupa `php artisan config:cache`.
+- **`The [public/storage] link already exists`** → bukan error, aman diabaikan.
+- **Login super admin gagal padahal password benar** → karakter tambahan
+  ikut ter-copy (backtick, spasi). Ketik ulang manual.

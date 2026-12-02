@@ -1,11 +1,44 @@
 <x-layouts.dashboard active="peringkat" title="Leaderboard">
 
-    @php $selectClass = 'rounded-lg border border-slate-200 bg-white pl-3 pr-9 py-2.5 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-navy-500/20 focus:border-navy-500'; @endphp
+    @php
+        $selectClass = 'rounded-lg border border-slate-300 bg-white pl-3 pr-9 py-2.5 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-navy-500/20 focus:border-navy-500';
+        $me = auth()->user();
+        $displayName = fn ($entry) => $entry->user_id === $me->id ? $entry->user->name : $entry->user->leaderboardName();
+        $isHidden = fn ($entry) => $entry->user->leaderboard_anonymous && $entry->user_id !== $me->id;
+        $initials = fn (string $name) => \Illuminate\Support\Str::of($name)->explode(' ')->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->implode('');
+        $podium = $entries && $entries->onFirstPage() ? $entries->getCollection()->take(3) : collect();
+    @endphp
 
-    <x-dashboard.page-heading title="Leaderboard" subtitle="Peringkat percobaan resmi (percobaan pertama) per tryout. Filter dengan instansi untuk membandingkan dengan pengincar instansi yang sama." />
+    <x-dashboard.page-hero badge="Percobaan resmi saja" title="Leaderboard" :subtitle="$quiz ? $quiz->title.($agency ? ' · pengincar '.$agency->name : ' · nasional') : 'Belum ada tryout.'">
+        @if ($quiz)
+            <x-dashboard.hero-figure label="Peringkatmu" :value="$myRank ? '#'.$myRank['rank'] : '—'" :hint="$myRank ? 'dari '.$myRank['total'].' peserta' : 'Kerjakan tryout ini dulu'" />
+            <x-dashboard.hero-figure label="Nilai resmimu" :value="$myAttempt?->score ?? '—'" :hint="$myAttempt ? $myAttempt->resultLabel() : null" />
+            <x-dashboard.hero-figure label="Peserta" :value="$totalOfficial" />
+            <x-dashboard.hero-figure label="Nilai tertinggi" :value="$podium->first()?->score ?? '—'" />
+        @endif
+    </x-dashboard.page-hero>
 
-    @if (auth()->user()->isPeserta())
-        <form method="POST" action="{{ route('leaderboard.anonymity') }}" class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4">
+    @if ($quiz)
+        <form method="GET" class="mt-6 flex flex-wrap gap-3">
+            <label class="sr-only" for="tryout">Tryout</label>
+            <select id="tryout" name="tryout" onchange="this.form.submit()" class="{{ $selectClass }}">
+                @foreach ($quizzes as $item)
+                    <option value="{{ $item->slug }}" @selected($item->is($quiz))>{{ $item->title }}</option>
+                @endforeach
+            </select>
+            <label class="sr-only" for="instansi">Instansi</label>
+            <select id="instansi" name="instansi" onchange="this.form.submit()" class="{{ $selectClass }}">
+                <option value="">Nasional (semua peserta)</option>
+                @foreach ($agencies as $item)
+                    <option value="{{ $item->slug }}" @selected($agency?->is($item))>{{ in_array($item->id, $myAgencyIds, true) ? '★ ' : '' }}{{ $item->name }}</option>
+                @endforeach
+            </select>
+            <noscript><button class="rounded-lg bg-[#1E3A8A] px-4 py-2.5 text-sm font-bold text-white">Terapkan</button></noscript>
+        </form>
+    @endif
+
+    @if ($me->isPeserta())
+        <form method="POST" action="{{ route('leaderboard.anonymity') }}" class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4">
             @csrf
             @method('PUT')
             <input type="hidden" name="anonymous" value="{{ $isAnonymous ? 0 : 1 }}">
@@ -31,31 +64,46 @@
     @endif
 
     @if (! $quiz)
-        <div class="rounded-2xl border border-slate-200 bg-white"><x-dashboard.empty-state title="Belum ada tryout." /></div>
+        <div class="mt-6 rounded-2xl border border-slate-200 bg-white"><x-dashboard.empty-state title="Belum ada tryout." /></div>
     @else
-        <form method="GET" class="mb-4 flex flex-wrap gap-3">
-            <label class="sr-only" for="tryout">Tryout</label>
-            <select id="tryout" name="tryout" onchange="this.form.submit()" class="{{ $selectClass }}">
-                @foreach ($quizzes as $item)
-                    <option value="{{ $item->slug }}" @selected($item->is($quiz))>{{ $item->title }}</option>
-                @endforeach
-            </select>
-            <label class="sr-only" for="instansi">Instansi</label>
-            <select id="instansi" name="instansi" onchange="this.form.submit()" class="{{ $selectClass }}">
-                <option value="">Nasional (semua peserta)</option>
-                @foreach ($agencies as $item)
-                    <option value="{{ $item->slug }}" @selected($agency?->is($item))>{{ in_array($item->id, $myAgencyIds, true) ? '★ ' : '' }}{{ $item->name }}</option>
-                @endforeach
-            </select>
-            <noscript><button class="rounded-lg bg-[#1E3A8A] px-4 py-2.5 text-sm font-bold text-white">Terapkan</button></noscript>
-        </form>
+        {{-- Podium 3 besar --}}
+        @if ($podium->isNotEmpty())
+            @php
+                $medals = [
+                    1 => ['bg-gradient-to-b from-amber-300 to-amber-500', 'text-amber-900', 'h-28 sm:h-32', 'order-2'],
+                    2 => ['bg-gradient-to-b from-slate-200 to-slate-400', 'text-slate-800', 'h-20 sm:h-24', 'order-1'],
+                    3 => ['bg-gradient-to-b from-orange-200 to-orange-400', 'text-orange-900', 'h-16 sm:h-20', 'order-3'],
+                ];
+            @endphp
+            <section class="mt-6 rounded-2xl border border-slate-200 bg-white px-4 pt-6 sm:px-8" aria-label="Tiga besar">
+                <ol class="mx-auto grid max-w-2xl grid-cols-3 items-end gap-3 sm:gap-6">
+                    @foreach ($podium as $i => $entry)
+                        @php
+                            $rank = $i + 1;
+                            [$bar, $text, $height, $order] = $medals[$rank];
+                            $name = $displayName($entry);
+                        @endphp
+                        <li class="{{ $order }} flex flex-col items-center text-center">
+                            <span class="flex h-12 w-12 items-center justify-center rounded-full text-sm font-extrabold ring-4 ring-white sm:h-14 sm:w-14 {{ $isHidden($entry) ? 'bg-slate-800 text-white' : 'bg-navy-50 text-navy-700' }} {{ $entry->user_id === $me->id ? 'outline outline-2 outline-sky-500' : '' }}">
+                                {{ $isHidden($entry) ? '?' : $initials($name) }}
+                            </span>
+                            <p class="mt-2 line-clamp-2 text-xs font-bold sm:text-sm {{ $isHidden($entry) ? 'italic text-slate-500' : 'text-slate-900' }}">{{ $name }}</p>
+                            <p class="text-sm font-extrabold tabular-nums text-navy-700 sm:text-base">{{ $entry->score }}</p>
+                            <div class="mt-2 flex w-full items-start justify-center rounded-t-xl pt-2 {{ $bar }} {{ $height }}">
+                                <span class="text-2xl font-black {{ $text }}">{{ $rank }}</span>
+                            </div>
+                        </li>
+                    @endforeach
+                </ol>
+            </section>
+        @endif
 
-        <div class="rounded-2xl bg-white border border-slate-200 overflow-hidden">
+        <div class="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white">
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">
-                    <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500 border-b border-slate-200">
+                    <thead class="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
                         <tr>
-                            <th class="px-5 py-3.5 w-16">#</th>
+                            <th class="w-16 px-5 py-3.5">#</th>
                             <th class="px-5 py-3.5">Peserta</th>
                             <th class="px-5 py-3.5 text-right">TWK</th>
                             <th class="px-5 py-3.5 text-right">TIU</th>
@@ -66,21 +114,38 @@
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         @forelse ($entries as $entry)
-                            @php $isMe = $entry->user_id === auth()->id(); @endphp
-                            <tr @class(['bg-sky-50' => $isMe])>
-                                <td class="px-5 py-3.5 font-bold tabular-nums text-slate-900">{{ $entries->firstItem() + $loop->index }}</td>
+                            @php
+                                $isMe = $entry->user_id === $me->id;
+                                $rank = $entries->firstItem() + $loop->index;
+                                $hidden = $entry->user->leaderboard_anonymous;
+                                $name = $displayName($entry);
+                            @endphp
+                            <tr @class(['bg-sky-50/70' => $isMe, 'hover:bg-slate-50/70' => ! $isMe])>
                                 <td class="px-5 py-3.5">
-                                    @php $hidden = $entry->user->leaderboard_anonymous; @endphp
-                                    <p class="font-semibold {{ $hidden && ! $isMe ? 'italic text-slate-500' : 'text-slate-900' }}">
-                                        {{ $isMe ? $entry->user->name : $entry->user->leaderboardName() }}
-                                        @if ($isMe)<span class="text-xs font-normal not-italic text-sky-700">(kamu{{ $hidden ? ', tampil anonim' : '' }})</span>@endif
-                                    </p>
-                                    <p class="text-xs text-slate-500">{{ $hidden && ! $isMe ? '—' : ($entry->user->province ?? '—') }}</p>
+                                    <span @class([
+                                        'inline-flex h-8 w-8 items-center justify-center rounded-lg text-sm font-extrabold tabular-nums',
+                                        'bg-amber-100 text-amber-800' => $rank === 1,
+                                        'bg-slate-200 text-slate-700' => $rank === 2,
+                                        'bg-orange-100 text-orange-800' => $rank === 3,
+                                        'text-slate-500' => $rank > 3,
+                                    ])>{{ $rank }}</span>
+                                </td>
+                                <td class="px-5 py-3.5">
+                                    <div class="flex items-center gap-3">
+                                        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold {{ $hidden && ! $isMe ? 'bg-slate-800 text-white' : 'bg-navy-50 text-navy-700' }}">{{ $hidden && ! $isMe ? '?' : $initials($name) }}</span>
+                                        <div class="min-w-0">
+                                            <p class="font-semibold {{ $hidden && ! $isMe ? 'italic text-slate-500' : 'text-slate-900' }}">
+                                                {{ $name }}
+                                                @if ($isMe)<span class="text-xs font-normal not-italic text-sky-700">(kamu{{ $hidden ? ', tampil anonim' : '' }})</span>@endif
+                                            </p>
+                                            <p class="text-xs text-slate-500">{{ $hidden && ! $isMe ? '—' : ($entry->user->province ?? '—') }}</p>
+                                        </div>
+                                    </div>
                                 </td>
                                 @foreach (['twk', 'tiu', 'tkp'] as $category)
-                                    <td class="px-5 py-3.5 text-right tabular-nums text-slate-700">{{ $entry->scoreFor($category) ?? '—' }}</td>
+                                    <td class="px-5 py-3.5 text-right tabular-nums {{ $entry->passesSubtest($category) === false ? 'text-danger-600' : 'text-slate-700' }}">{{ $entry->scoreFor($category) ?? '—' }}</td>
                                 @endforeach
-                                <td class="px-5 py-3.5 text-right font-bold tabular-nums text-slate-900">{{ $entry->score }}</td>
+                                <td class="px-5 py-3.5 text-right text-base font-extrabold tabular-nums text-slate-900">{{ $entry->score }}</td>
                                 <td class="px-5 py-3.5">
                                     @if ($entry->is_passed !== null)
                                         <span class="rounded-full px-2.5 py-0.5 text-xs font-bold {{ $entry->is_passed ? 'bg-success-50 text-success-600' : 'bg-slate-100 text-slate-600' }}">{{ $entry->is_passed ? 'Lolos' : 'Belum' }}</span>
@@ -94,7 +159,7 @@
                 </table>
             </div>
             @if ($entries->hasPages())
-                <div class="px-5 py-4 border-t border-slate-200">{{ $entries->links() }}</div>
+                <div class="border-t border-slate-200 px-5 py-4">{{ $entries->links() }}</div>
             @endif
         </div>
     @endif

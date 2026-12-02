@@ -21,7 +21,12 @@ class LeaderboardController extends Controller
         $quiz = $quizzes->firstWhere('slug', $request->string('tryout')->toString()) ?? $quizzes->first();
         $agency = $request->filled('instansi') ? Agency::active()->where('slug', $request->string('instansi'))->first() : null;
 
+        $myAttempt = $quiz ? $quiz->attempts()->where('user_id', $request->user()->id)->official()->finished()->first() : null;
+
         return view('leaderboard.index', [
+            'myAttempt' => $myAttempt,
+            'myRank' => $myAttempt ? $results->rankOf($myAttempt, $agency) : null,
+            'totalOfficial' => $quiz ? $results->rankedQuery($quiz, $agency)->count() : 0,
             'quizzes' => $quizzes,
             'quiz' => $quiz,
             'agency' => $agency,

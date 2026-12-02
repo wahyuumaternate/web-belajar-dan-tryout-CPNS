@@ -16,13 +16,12 @@ class ProfileController extends Controller
     /**
      * Display the user's profile form.
      */
-    public function edit(Request $request): View
+    /**
+     * Profil kini bagian dari Pengaturan Akun; alamat lama dialihkan.
+     */
+    public function edit(): RedirectResponse
     {
-        return view('profile.edit', [
-            'user' => $request->user(),
-            'agencies' => Agency::active()->orderBy('name')->get(['id', 'name']),
-            'targetIds' => $request->user()->targetAgencies()->pluck('agencies.id')->all(),
-        ]);
+        return Redirect::route('account.edit');
     }
 
     /**
@@ -32,6 +31,8 @@ class ProfileController extends Controller
     {
         return view('profile.account', [
             'user' => $request->user(),
+            'agencies' => Agency::active()->orderBy('name')->get(['id', 'name']),
+            'targetIds' => $request->user()->targetAgencies()->pluck('agencies.id')->all(),
         ]);
     }
 
@@ -61,7 +62,7 @@ class ProfileController extends Controller
 
         $user->save();
 
-        return Redirect::route('profile.edit')->with('status', 'profile-updated');
+        return Redirect::route('account.edit')->with('status', 'profile-updated');
     }
 
     /**

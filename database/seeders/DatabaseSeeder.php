@@ -30,5 +30,6 @@ class DatabaseSeeder extends Seeder
 
         $this->call(SkdDemoSeeder::class);
         $this->call(HelpDemoSeeder::class);
+        $this->call(FaqSeeder::class);
     }
 }
