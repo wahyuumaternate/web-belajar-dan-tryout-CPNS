@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\LearningMaterial;
-use App\Services\LearningProgressService;
+use App\Support\Skd;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -13,20 +13,38 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 
 /**
- * Belajar materi dan menandai selesai (PRD MAT-04, MAT-05).
+ * Materi belajar per subkategori SKD bagi peserta (PRD KONTEN-01).
  */
 class LearningMaterialController extends Controller
 {
-    public function __construct(private LearningProgressService $progress) {}
+    public function index(Request $request): View
+    {
+        $category = array_key_exists($request->string('subtes')->toString(), Skd::CATEGORIES)
+            ? $request->string('subtes')->toString()
+            : Skd::TWK;
+
+        $completedIds = $request->user()->completedMaterials()->pluck('learning_materials.id')->all();
+
+        return view('materi.index', [
+            'category' => $category,
+            'materials' => LearningMaterial::published()
+                ->where('category', $category)
+                ->ordered()
+                ->get()
+                ->groupBy('subcategory'),
+            'completedIds' => $completedIds,
+            'categoryCounts' => LearningMaterial::published()->selectRaw('category, COUNT(*) as total')->groupBy('category')->pluck('total', 'category'),
+            'completedCounts' => LearningMaterial::published()->whereIn('id', $completedIds)->selectRaw('category, COUNT(*) as total')->groupBy('category')->pluck('total', 'category'),
+        ]);
+    }
 
     public function show(Request $request, LearningMaterial $material): View
     {
         $this->authorizeView($request, $material);
 
-        $material->load('section');
-
         $siblings = LearningMaterial::published()
-            ->where('section_id', $material->section_id)
+            ->where('category', $material->category)
+            ->where('subcategory', $material->subcategory)
             ->ordered()
             ->get(['id', 'title', 'slug', 'sort_order']);
 
@@ -39,7 +57,6 @@ class LearningMaterialController extends Controller
             'position' => $position !== false ? $position + 1 : null,
             'total' => $siblings->count(),
             'completed' => $request->user()->completedMaterials()->whereKey($material->id)->exists(),
-            'progress' => $this->progress->forSection($request->user(), $material->section),
             'embedUrl' => $material->type === 'video' && ! $material->hasFile() ? $material->videoEmbedUrl() : null,
         ]);
     }
@@ -99,23 +116,10 @@ class LearningMaterialController extends Controller
     }
 
     /**
-     * Mahasiswa hanya boleh membuka materi dipublikasikan di section dipublikasikan yang sudah terbuka.
-     * Pengelola materi boleh melihat semua materi (pratinjau).
+     * Peserta hanya boleh membuka materi yang dipublikasikan; super admin boleh melihat semua (pratinjau).
      */
     private function authorizeView(Request $request, LearningMaterial $material): void
     {
-        $user = $request->user();
-
-        if ($user->can('kelola-materi')) {
-            return;
-        }
-
-        abort_unless($material->isPublished() && $material->section?->isPublished(), 404);
-
-        if ($user->isMahasiswa()) {
-            $progress = $this->progress->forSection($user, $material->section);
-
-            abort_unless($progress?->isUnlocked, 403, 'Section materi ini masih terkunci.');
-        }
+        abort_unless($material->isPublished() || $request->user()->isSuperAdmin(), 404);
     }
 }

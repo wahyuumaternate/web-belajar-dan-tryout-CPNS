@@ -1,6 +1,6 @@
 <x-layouts.dashboard active="faq" title="FAQ">
 
-    <x-dashboard.page-heading title="FAQ" subtitle="Kelola pertanyaan yang sering diajukan mahasiswa." />
+    <x-dashboard.page-heading title="FAQ" subtitle="Kelola pertanyaan yang sering diajukan peserta." />
 
     <div class="grid lg:grid-cols-3 gap-6">
         <div class="rounded-2xl bg-white border border-slate-200 p-6">

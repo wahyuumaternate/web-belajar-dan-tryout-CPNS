@@ -2,20 +2,22 @@
 
 namespace Tests\Feature;
 
+use App\Models\Agency;
+use App\Models\Announcement;
 use App\Models\LearningMaterial;
 use App\Models\Question;
 use App\Models\Quiz;
-use App\Models\QuizAttempt;
-use App\Models\Section;
+use App\Models\SkdThreshold;
 use App\Models\User;
 use App\Services\QuizAttemptService;
 use App\Services\QuizGradingService;
+use App\Support\Skd;
 use Database\Seeders\HelpDemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Setiap halaman dirender tanpa galat untuk role yang berhak membukanya.
+ * Setiap halaman tampil tanpa galat untuk perannya.
  */
 class PageSmokeTest extends TestCase
 {
@@ -23,53 +25,55 @@ class PageSmokeTest extends TestCase
 
     public function test_every_page_renders_for_its_role(): void
     {
-        $admin = User::factory()->admin()->create();
-        $mahasiswa = User::factory()->mahasiswa()->create();
-        $this->enrollIn($mahasiswa);
+        $admin = User::factory()->superAdmin()->create();
+        $peserta = User::factory()->peserta()->create();
         $this->seed(HelpDemoSeeder::class);
 
-        $section = Section::factory()->create(['sort_order' => 1]);
-        $material = LearningMaterial::factory()->create(['section_id' => $section->id]);
-        $question = Question::factory()->withOptions()->create(['section_id' => $section->id]);
-        $quiz = Quiz::factory()->create(['section_id' => $section->id, 'question_count' => 1]);
-        $mahasiswa->completedMaterials()->attach($material->id, ['completed_at' => now()]);
+        $agency = Agency::factory()->create();
+        $peserta->targetAgencies()->attach($agency);
+        $announcement = Announcement::factory()->create(['is_banner' => true]);
+        $threshold = SkdThreshold::create(['year' => now()->year, ...Skd::DEFAULT_THRESHOLDS]);
+        $material = LearningMaterial::factory()->create();
+        foreach (array_keys(Skd::CATEGORIES) as $category) {
+            Question::factory()->count(2)->category($category)->withOptions()->create();
+        }
+        $question = Question::firstOrFail();
+        $quiz = Quiz::factory()->create();
+        $fixedQuiz = Quiz::factory()->create(['question_mode' => 'tetap', 'status' => 'draft']);
 
-        $ongoing = app(QuizAttemptService::class)->start($quiz, $mahasiswa);
-        $finished = app(QuizGradingService::class)->grade(
-            QuizAttempt::factory()->create(['quiz_id' => $quiz->id, 'user_id' => $mahasiswa->id, 'attempt_number' => 2, 'status' => 'berlangsung', 'question_order' => [$question->id]])
-        );
+        $finished = app(QuizGradingService::class)->grade(app(QuizAttemptService::class)->start($quiz, $peserta));
+        $this->travel(2)->minutes();
+        $ongoing = app(QuizAttemptService::class)->start($quiz, $peserta);
 
-        $mahasiswaPages = [
+        $pesertaPages = [
             route('dashboard'), route('profile.edit'), route('account.edit'), route('help.bantuan'),
-            route('belajar.index'), route('belajar.show', $section), route('materi.show', $material),
-            route('kuis.show', $section), route('kuis.attempt', $ongoing), route('kuis.result', $finished), route('hasil.index'),
+            route('tryout.index'), route('tryout.show', $quiz), route('tryout.attempt', $ongoing), route('tryout.result', $finished),
+            route('hasil.index'), route('leaderboard'), route('leaderboard', ['tryout' => $quiz->slug, 'instansi' => $agency->slug]),
+            route('materi.index'), route('materi.index', ['subtes' => Skd::TKP]), route('materi.show', $material),
+            route('instansi.index'), route('berita.index'), route('berita.show', $announcement),
         ];
 
-        foreach ($mahasiswaPages as $url) {
-            $this->actingAs($mahasiswa)->get($url)->assertOk();
+        foreach ($pesertaPages as $url) {
+            $this->actingAs($peserta)->get($url)->assertOk();
         }
 
         $adminPages = [
-            route('dashboard'),
-            route('admin.courses.index'), route('admin.courses.create'), route('admin.courses.show', $section->course), route('admin.courses.edit', $section->course), route('admin.courses.students', $section->course),
-            route('admin.sections.create'), route('admin.sections.edit', $section),
-            route('admin.sections.show', ['section' => $section, 'tab' => 'materi']), route('admin.sections.show', ['section' => $section, 'tab' => 'soal']), route('admin.sections.show', ['section' => $section, 'tab' => 'kuis']),
-            route('admin.materi-belajar.create', ['section' => $section->id]), route('admin.materi-belajar.edit', $material),
-            route('admin.quizzes.edit', $section), route('admin.quizzes.edit', Section::factory()->create()),
-            route('admin.questions.create'), route('admin.questions.edit', $question),
-            route('admin.monitoring.student', $mahasiswa), route('admin.monitoring.section', $section),
-            route('admin.mahasiswa.index'), route('admin.users.index'), route('admin.users.create'), route('admin.users.edit', $mahasiswa),
-            route('admin.roles.index'), route('admin.roles.create'), route('admin.faqs.index'), route('admin.cs-contacts.index'),
-            route('belajar.show', $section), route('materi.show', $material), route('kuis.show', $section), route('kuis.result', $finished),
+            route('dashboard'), route('admin.reports.index'),
+            route('admin.questions.index'), route('admin.questions.index', ['category' => Skd::TKP]), route('admin.questions.create'), route('admin.questions.edit', $question),
+            route('admin.quizzes.index'), route('admin.quizzes.create'), route('admin.quizzes.edit', $quiz), route('admin.quizzes.questions', $fixedQuiz),
+            route('admin.thresholds.index'),
+            route('admin.materi-belajar.index'), route('admin.materi-belajar.create'), route('admin.materi-belajar.edit', $material),
+            route('admin.agencies.index'),
+            route('admin.announcements.index'), route('admin.announcements.create'), route('admin.announcements.edit', $announcement),
+            route('admin.users.index'), route('admin.users.create'), route('admin.users.edit', $peserta),
+            route('admin.faqs.index'), route('admin.cs-contacts.index'),
+            route('tryout.show', $quiz), route('tryout.result', $finished), route('materi.show', $material),
         ];
 
         foreach ($adminPages as $url) {
             $this->actingAs($admin)->get($url)->assertOk();
         }
 
-        $dosen = User::factory()->dosen()->create();
-        $this->assignLecturer($dosen, $section->course);
-        $this->actingAs($dosen)->get(route('dashboard'))->assertOk()->assertSee($section->title);
-        $this->actingAs(User::factory()->kaprodi()->create())->get(route('dashboard'))->assertOk()->assertSee($section->title);
+        $this->assertModelExists($threshold);
     }
 }

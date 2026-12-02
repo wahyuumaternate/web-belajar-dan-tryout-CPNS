@@ -2,54 +2,80 @@
 
 namespace Tests\Feature;
 
-use App\Models\LearningMaterial;
+use App\Exports\PesertaRecapExport;
+use App\Models\Agency;
 use App\Models\Quiz;
 use App\Models\QuizAttempt;
 use App\Models\User;
+use App\Services\ReportStatisticsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
+/**
+ * Dashboard laporan & ekspor rekap (PRD RPT-01, RPT-02).
+ */
 class ReportExportTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function seedLearningData(): void
+    public function test_report_metrics_count_active_peserta_and_threshold_passes_per_agency(): void
     {
         $quiz = Quiz::factory()->create();
-        LearningMaterial::factory()->create(['section_id' => $quiz->section_id]);
-        $mahasiswa = User::factory()->mahasiswa()->create(['name' => 'Ani Mahasiswa']);
-        QuizAttempt::factory()->passed(90)->create(['quiz_id' => $quiz->id, 'user_id' => $mahasiswa->id]);
+        $agency = Agency::factory()->create(['name' => 'Kementerian Uji']);
+        $lolos = User::factory()->peserta()->create(['province' => 'Maluku Utara']);
+        $gagal = User::factory()->peserta()->create(['province' => 'Maluku Utara']);
+        User::factory()->peserta()->pending()->create();
+        $lolos->targetAgencies()->attach($agency);
+        $gagal->targetAgencies()->attach($agency);
+
+        QuizAttempt::factory()->passed()->create(['quiz_id' => $quiz->id, 'user_id' => $lolos->id]);
+        QuizAttempt::factory()->create(['quiz_id' => $quiz->id, 'user_id' => $gagal->id]);
+
+        $statistics = app(ReportStatisticsService::class);
+        $summary = $statistics->summary();
+
+        $this->assertSame(2, $summary['registered']);
+        $this->assertSame(1, $summary['pending']);
+        $this->assertSame(2, $summary['weekly_active']);
+        $this->assertSame(50, $summary['passed_percent']);
+
+        $row = $statistics->perAgency()->firstWhere('agency.name', 'Kementerian Uji');
+        $this->assertSame(2, $row['followers']);
+        $this->assertSame(1, $row['passed']);
+        $this->assertSame(2, $statistics->perProvince()->firstWhere('province', 'Maluku Utara')['total']);
+
+        $this->actingAs(User::factory()->superAdmin()->create())->get(route('admin.reports.index'))
+            ->assertOk()
+            ->assertSee('Kementerian Uji');
     }
 
-    public function test_admin_can_export_the_mahasiswa_recap_as_excel(): void
+    public function test_admin_can_export_the_recap_without_nik_or_birth_date(): void
     {
-        $this->seedLearningData();
-        $admin = User::factory()->admin()->create();
+        $peserta = User::factory()->peserta()->create(['name' => 'Ani Peserta']);
+        $peserta->forceFill(['nik' => '8271011705980001', 'birth_date' => '1998-05-17'])->save();
+        QuizAttempt::factory()->passed()->create(['quiz_id' => Quiz::factory()->create()->id, 'user_id' => $peserta->id]);
 
-        $this->actingAs($admin)->get(route('admin.reports.mahasiswa'))
+        $admin = User::factory()->superAdmin()->create();
+
+        $this->actingAs($admin)->get(route('admin.reports.export'))
             ->assertOk()
             ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 
-        $this->assertDatabaseHas('report_exports', ['generated_by' => $admin->id, 'type' => 'rekap_mahasiswa', 'format' => 'xlsx']);
+        $this->assertDatabaseHas('report_exports', ['generated_by' => $admin->id, 'type' => 'rekap_peserta', 'format' => 'xlsx']);
+
+        $rows = (new PesertaRecapExport(app(ReportStatisticsService::class)))->collection();
+        $flat = $rows->flatten()->map(fn ($value) => (string) $value)->implode('|');
+        $this->assertStringContainsString('Ani Peserta', $flat);
+        $this->assertStringContainsString('Lolos Ambang Batas', $flat);
+        $this->assertStringNotContainsString('8271011705980001', $flat);
+        $this->assertStringNotContainsString('1998-05-17', $flat);
     }
 
-    public function test_kaprodi_can_export_the_mahasiswa_recap_as_pdf(): void
+    public function test_peserta_cannot_open_reports(): void
     {
-        $this->seedLearningData();
-        $kaprodi = User::factory()->kaprodi()->create();
+        $peserta = User::factory()->peserta()->create();
 
-        $this->actingAs($kaprodi)->get(route('admin.reports.mahasiswa.pdf'))
-            ->assertOk()
-            ->assertHeader('content-type', 'application/pdf');
-
-        $this->assertDatabaseHas('report_exports', ['generated_by' => $kaprodi->id, 'type' => 'rekap_mahasiswa', 'format' => 'pdf']);
-    }
-
-    public function test_mahasiswa_and_dosen_cannot_export_reports(): void
-    {
-        foreach ([User::factory()->mahasiswa()->create(), User::factory()->dosen()->create()] as $user) {
-            $this->actingAs($user)->get(route('admin.reports.mahasiswa'))->assertForbidden();
-            $this->actingAs($user)->get(route('admin.reports.mahasiswa.pdf'))->assertForbidden();
-        }
+        $this->actingAs($peserta)->get(route('admin.reports.index'))->assertForbidden();
+        $this->actingAs($peserta)->get(route('admin.reports.export'))->assertForbidden();
     }
 }

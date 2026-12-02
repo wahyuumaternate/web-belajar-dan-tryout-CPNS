@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasObfuscatedRouteKey;
+use App\Support\Skd;
 use Database\Factories\QuizAttemptFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
- * Satu percobaan mahasiswa mengerjakan kuis section (PRD QUIZ-03 s.d. QUIZ-07).
+ * Satu percobaan peserta mengerjakan tryout CAT (PRD TRY-02 s.d. TRY-04). Percobaan pertama resmi, berikutnya latihan.
  */
 class QuizAttempt extends Model
 {
@@ -25,7 +26,7 @@ class QuizAttempt extends Model
     /** Jumlah peringatan pelanggaran; pelanggaran berikutnya mengirim & menilai percobaan (ATURAN-KUIS.md §5). */
     public const MAX_VIOLATION_WARNINGS = 3;
 
-    /** Batas (detik) berada di luar halaman kuis sebelum percobaan dikirim otomatis. */
+    /** Batas (detik) berada di luar halaman tryout sebelum percobaan dikirim otomatis. */
     public const MAX_AWAY_SECONDS = 60;
 
     /** Interval (detik) sinyal kehadiran (heartbeat) dari halaman pengerjaan; sekaligus menjaga sesi login. */
@@ -52,14 +53,21 @@ class QuizAttempt extends Model
 
     public const SUBMIT_VIOLATION = 'pelanggaran';
 
-    protected $fillable = ['quiz_id', 'user_id', 'attempt_number', 'status', 'score', 'is_passed', 'correct_count', 'total_questions', 'duration_minutes', 'question_order', 'option_order', 'started_at', 'submitted_at', 'auto_submitted', 'violation_count', 'opened_at', 'left_at', 'presence_seq', 'submit_reason'];
+    protected $fillable = ['quiz_id', 'user_id', 'attempt_number', 'is_official', 'status', 'score', 'score_twk', 'score_tiu', 'score_tkp', 'threshold_twk', 'threshold_tiu', 'threshold_tkp', 'is_passed', 'correct_count', 'total_questions', 'duration_minutes', 'question_order', 'option_order', 'started_at', 'submitted_at', 'auto_submitted', 'violation_count', 'opened_at', 'left_at', 'presence_seq', 'submit_reason'];
 
     protected $hidden = ['client_token'];
 
     protected function casts(): array
     {
         return [
-            'score' => 'decimal:2',
+            'score' => 'integer',
+            'score_twk' => 'integer',
+            'score_tiu' => 'integer',
+            'score_tkp' => 'integer',
+            'threshold_twk' => 'integer',
+            'threshold_tiu' => 'integer',
+            'threshold_tkp' => 'integer',
+            'is_official' => 'boolean',
             'duration_minutes' => 'integer',
             'is_passed' => 'boolean',
             'auto_submitted' => 'boolean',
@@ -120,8 +128,8 @@ class QuizAttempt extends Model
     }
 
     /**
-     * Durasi yang berlaku untuk percobaan ini, disalin dari kuis saat percobaan dimulai.
-     * Percobaan lama (sebelum kolom ini ada) memakai durasi kuis saat ini.
+     * Durasi yang berlaku untuk percobaan ini, disalin dari tryout saat percobaan dimulai.
+     * Percobaan lama (sebelum kolom ini ada) memakai durasi tryout saat ini.
      */
     public function durationMinutes(): int
     {
@@ -129,7 +137,7 @@ class QuizAttempt extends Model
     }
 
     /**
-     * Waktu sudah berjalan: mahasiswa sudah menekan "Masuk layar penuh & mulai".
+     * Waktu sudah berjalan: peserta sudah menekan "Masuk layar penuh & mulai".
      */
     public function hasBegun(): bool
     {
@@ -158,7 +166,7 @@ class QuizAttempt extends Model
     }
 
     /**
-     * Mahasiswa meninggalkan halaman kuis lebih lama dari batas yang diizinkan.
+     * Peserta meninggalkan halaman tryout lebih lama dari batas yang diizinkan.
      */
     public function hasBeenAwayTooLong(): bool
     {
@@ -174,7 +182,7 @@ class QuizAttempt extends Model
     }
 
     /**
-     * Percobaan yang tidak pernah dimulai dan sudah terlalu lama, atau kuisnya tidak lagi dipublikasikan.
+     * Percobaan yang tidak pernah dimulai dan sudah terlalu lama, atau tryoutnya tidak lagi dipublikasikan.
      */
     public function isAbandonedBeforeBegin(): bool
     {
@@ -230,8 +238,66 @@ class QuizAttempt extends Model
         return $this->submit_reason === self::SUBMIT_VIOLATION;
     }
 
+    /**
+     * @param  Builder<QuizAttempt>  $query
+     * @return Builder<QuizAttempt>
+     */
+    public function scopeOfficial(Builder $query): Builder
+    {
+        return $query->where('is_official', true);
+    }
+
+    public function scoreFor(string $category): ?int
+    {
+        return $this->{"score_{$category}"};
+    }
+
+    public function thresholdFor(string $category): ?int
+    {
+        return $this->{"threshold_{$category}"};
+    }
+
+    /**
+     * Subtes memenuhi ambang batas; null bila subtes tidak ada di tryout atau tidak dinilai ambang batasnya.
+     */
+    public function passesSubtest(string $category): ?bool
+    {
+        $threshold = $this->thresholdFor($category);
+
+        return $threshold === null ? null : $this->scoreFor($category) >= $threshold;
+    }
+
+    /**
+     * Selisih nilai subtes terhadap ambang batas (negatif = kurang).
+     */
+    public function thresholdGapFor(string $category): ?int
+    {
+        $threshold = $this->thresholdFor($category);
+
+        return $threshold === null ? null : $this->scoreFor($category) - $threshold;
+    }
+
+    /**
+     * Subtes yang dikerjakan pada percobaan ini.
+     *
+     * @return list<string>
+     */
+    public function categories(): array
+    {
+        return array_values(array_filter(array_keys(Skd::CATEGORIES), fn (string $category) => $this->scoreFor($category) !== null));
+    }
+
+    public function attemptTypeLabel(): string
+    {
+        return $this->is_official ? 'Resmi' : 'Latihan';
+    }
+
     public function resultLabel(): string
     {
-        return $this->is_passed ? 'Lulus' : 'Belum Lulus';
+        return match ($this->is_passed) {
+            true => 'Lolos Ambang Batas',
+            false => 'Belum Lolos',
+            null => 'Tanpa Ambang Batas',
+        };
     }
 }

@@ -2,7 +2,7 @@
 
 @php
     $user = auth()->user();
-    $role = $user?->getRoleNames()->first() ?? \App\Support\AppPermissions::ROLE_MAHASISWA;
+    $isSuperAdmin = $user?->isSuperAdmin() ?? false;
 
     $icon = [
         'grid' => '<rect x="3" y="3" width="7" height="9" rx="1" /><rect x="14" y="3" width="7" height="5" rx="1" /><rect x="14" y="12" width="7" height="9" rx="1" /><rect x="3" y="16" width="7" height="5" rx="1" />',
@@ -23,53 +23,54 @@
         'file-check' => '<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" /><path d="M14 2v6h6" /><path d="m9 15 2 2 4-4" />',
     ];
 
+    $icon += [
+        'target' => '<circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" />',
+        'trophy' => '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z" /><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3" />',
+        'news' => '<path d="M4 22h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9h4" /><path d="M10 6h6M10 10h6M10 14h6" />',
+        'gauge' => '<path d="m12 14 4-4" /><path d="M3.34 19a10 10 0 1 1 17.32 0" />',
+    ];
+
     $item = fn (string $key, string $label, string $href, string $iconKey, bool $newTab = false) => ['key' => $key, 'label' => $label, 'href' => $href, 'icon' => $icon[$iconKey], 'new_tab' => $newTab];
 
-    $can = fn (string $permission) => $user?->can($permission) ?? false;
-    $allowed = fn (array $items) => array_values(array_filter($items));
-
-    $staffGroups = array_values(array_filter([
-        ['label' => 'Pembelajaran', 'items' => $allowed([
-            $can('kelola-pembelajaran') ? $item('mata-kuliah', 'Mata kuliah', route('admin.courses.index'), 'book') : null,
-            $item('belajar', 'Pratinjau belajar', route('belajar.index'), 'monitor'),
-        ])],
-        ['label' => 'Pemantauan', 'items' => $allowed([
-        ])],
-        ['label' => 'Bantuan', 'items' => $allowed([
-            $can('kelola-konten') ? $item('faq', 'FAQ', route('admin.faqs.index'), 'help') : null,
-            $can('kelola-konten') ? $item('kontak', 'Kontak admin prodi', route('admin.cs-contacts.index'), 'phone') : null,
-        ])],
-        ['label' => 'Pengaturan sistem', 'items' => $allowed([
-            $can('kelola-pengguna') ? $item('mahasiswa', 'Mahasiswa', route('admin.mahasiswa.index'), 'users') : null,
-            $can('kelola-pengguna') ? $item('pengguna', 'Pengguna staf', route('admin.users.index'), 'user-cog') : null,
-            $can('kelola-role') ? $item('role', 'Role & hak akses', route('admin.roles.index'), 'shield') : null,
-        ])],
-    ], fn (array $group) => $group['items'] !== []));
-
-    $groups = match ($role) {
-        \App\Support\AppPermissions::ROLE_MAHASISWA => [
-            ['label' => 'Ruang mahasiswa', 'items' => [
+    $groups = $isSuperAdmin
+        ? [
+            ['label' => 'Ruang admin', 'items' => [
                 $item('dashboard', 'Dashboard', route('dashboard'), 'grid'),
-                $item('profil', 'Profil', route('profile.edit'), 'user'),
+                $item('laporan', 'Laporan', route('admin.reports.index'), 'chart'),
             ]],
-            ['label' => 'Pembelajaran', 'items' => [
-                $item('belajar', 'Mata kuliah', route('belajar.index'), 'book'),
-                $item('hasil', 'Hasil & progres', route('hasil.index'), 'chart'),
+            ['label' => 'Tryout & soal', 'items' => [
+                $item('bank-soal', 'Bank soal', route('admin.questions.index'), 'clipboard'),
+                $item('tryout-admin', 'Tryout', route('admin.quizzes.index'), 'monitor'),
+                $item('ambang-batas', 'Ambang batas', route('admin.thresholds.index'), 'gauge'),
+            ]],
+            ['label' => 'Konten', 'items' => [
+                $item('materi-admin', 'Materi belajar', route('admin.materi-belajar.index'), 'book'),
+                $item('instansi-admin', 'Instansi & formasi', route('admin.agencies.index'), 'building'),
+                $item('berita-admin', 'Berita & banner', route('admin.announcements.index'), 'news'),
+                $item('faq', 'FAQ', route('admin.faqs.index'), 'help'),
+                $item('kontak', 'Kontak CS', route('admin.cs-contacts.index'), 'phone'),
+            ]],
+            ['label' => 'Pengaturan', 'items' => [
+                $item('pengguna', 'Pengguna', route('admin.users.index'), 'users'),
+            ]],
+        ]
+        : [
+            ['label' => 'Ruang peserta', 'items' => [
+                $item('dashboard', 'Beranda', route('dashboard'), 'grid'),
+                $item('profil', 'Profil & biodata', route('profile.edit'), 'user'),
+            ]],
+            ['label' => 'Latihan SKD', 'items' => [
+                $item('tryout', 'Tryout CAT', route('tryout.index'), 'monitor'),
+                $item('hasil', 'Nilai & perkembangan', route('hasil.index'), 'chart'),
+                $item('peringkat', 'Leaderboard', route('leaderboard'), 'trophy'),
+                $item('materi', 'Materi belajar', route('materi.index'), 'book'),
             ]],
             ['label' => 'Informasi', 'items' => [
+                $item('instansi', 'Instansi & formasi', route('instansi.index'), 'target'),
+                $item('berita', 'Berita CPNS', route('berita.index'), 'news'),
                 $item('bantuan', 'Bantuan', route('help.bantuan'), 'help'),
             ]],
-        ],
-        default => [
-            ['label' => 'Ruang '.mb_strtolower($user?->roleLabel() ?? 'kerja'), 'items' => [
-                $item('dashboard', 'Dashboard', route('dashboard'), 'grid'),
-            ]],
-            ...$staffGroups,
-            ['label' => 'Informasi', 'items' => [
-                $item('bantuan', 'Bantuan', route('help.bantuan'), 'help'),
-            ]],
-        ],
-    };
+        ];
 
 @endphp
 
@@ -77,11 +78,11 @@
     <div class="px-4 pt-5 pb-4">
         <a href="{{ route('dashboard') }}" class="group flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1.5 transition hover:bg-white/5">
             <span class="flex items-center justify-center h-10 w-10 shrink-0 rounded-xl bg-white/10 ring-1 ring-white/15 overflow-hidden">
-                <img src="{{ asset('Logo_Universitas_Khairun.png') }}" alt="Logo Universitas Khairun" class="h-full w-full object-contain p-1">
+                <img src="{{ asset('tongkrongan-it.svg') }}" alt="Logo Tongkrongan IT" class="h-full w-full object-contain p-1">
             </span>
             <div class="leading-tight min-w-0">
-                <p class="font-extrabold tracking-wide text-white truncate">LMS PRODI INFORMATIKA</p>
-                <p class="mt-0.5 truncate text-[11px] text-white/55">Program Studi Informatika</p>
+                <p class="font-extrabold tracking-wide text-white truncate">TONGKRONGAN IT</p>
+                <p class="mt-0.5 truncate text-[11px] text-white/55">Belajar &amp; Tryout SKD CPNS</p>
             </div>
         </a>
     </div>
@@ -108,11 +109,11 @@
         <div class="flex items-center justify-between gap-3 px-4 pt-5 pb-4">
             <a href="{{ route('dashboard') }}" class="group flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1.5 transition hover:bg-white/5">
                 <span class="flex items-center justify-center h-10 w-10 shrink-0 rounded-xl bg-white/10 ring-1 ring-white/15 overflow-hidden">
-                    <img src="{{ asset('Logo_Universitas_Khairun.png') }}" alt="Logo Universitas Khairun" class="h-full w-full object-contain p-1">
+                    <img src="{{ asset('tongkrongan-it.svg') }}" alt="Logo Tongkrongan IT" class="h-full w-full object-contain p-1">
                 </span>
                 <div class="leading-tight min-w-0">
-                    <p class="font-extrabold tracking-wide text-white truncate">LMS PRODI INFORMATIKA</p>
-                    <p class="mt-0.5 truncate text-[11px] text-white/55">Program Studi Informatika</p>
+                    <p class="font-extrabold tracking-wide text-white truncate">TONGKRONGAN IT</p>
+                    <p class="mt-0.5 truncate text-[11px] text-white/55">Belajar &amp; Tryout SKD CPNS</p>
                 </div>
             </a>
             <button @click="sidebarOpen = false" aria-label="Tutup menu navigasi" class="shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-lg text-white/80 ring-1 ring-white/15 hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-sky-400/50">

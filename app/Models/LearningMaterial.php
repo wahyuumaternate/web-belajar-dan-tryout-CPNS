@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\Auditable;
 use App\Support\SafeMarkdown;
+use App\Support\Skd;
 use Database\Factories\LearningMaterialFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
- * Materi belajar dalam satu section (PRD MAT-02).
+ * Materi belajar per subkategori SKD (PRD KONTEN-01): PDF, video, tautan, atau artikel.
  */
 class LearningMaterial extends Model
 {
@@ -28,7 +29,11 @@ class LearningMaterial extends Model
         'tautan' => 'Tautan',
     ];
 
-    public const STATUSES = Section::STATUSES;
+    public const STATUSES = [
+        'draft' => 'Draft',
+        'dipublikasikan' => 'Dipublikasikan',
+        'diarsipkan' => 'Diarsipkan',
+    ];
 
     /**
      * Tipe materi berbasis berkas unggahan beserta format & batas ukurannya (kilobyte).
@@ -70,7 +75,7 @@ class LearningMaterial extends Model
     ];
 
     protected $fillable = [
-        'section_id', 'title', 'slug', 'type', 'description', 'body', 'file_path', 'file_name',
+        'category', 'subcategory', 'title', 'slug', 'type', 'description', 'body', 'file_path', 'file_name',
         'video_url', 'link_url', 'sort_order', 'status', 'created_by',
     ];
 
@@ -105,14 +110,6 @@ class LearningMaterial extends Model
     }
 
     /**
-     * @return BelongsTo<Section, $this>
-     */
-    public function section(): BelongsTo
-    {
-        return $this->belongsTo(Section::class);
-    }
-
-    /**
      * @return BelongsTo<User, $this>
      */
     public function creator(): BelongsTo
@@ -131,6 +128,16 @@ class LearningMaterial extends Model
     public function isPublished(): bool
     {
         return $this->status === 'dipublikasikan';
+    }
+
+    public function categoryLabel(): string
+    {
+        return Skd::categoryLabel($this->category);
+    }
+
+    public function subcategoryLabel(): string
+    {
+        return Skd::subcategoryLabel($this->category, $this->subcategory);
     }
 
     public function typeLabel(): string

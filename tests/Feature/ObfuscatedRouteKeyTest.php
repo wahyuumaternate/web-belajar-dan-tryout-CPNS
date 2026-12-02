@@ -14,7 +14,7 @@ class ObfuscatedRouteKeyTest extends TestCase
 
     public function test_question_edit_url_uses_an_obfuscated_id_instead_of_the_raw_primary_key(): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->superAdmin()->create();
         $question = Question::factory()->withOptions()->create();
 
         $editUrl = route('admin.questions.edit', $question);
@@ -25,7 +25,7 @@ class ObfuscatedRouteKeyTest extends TestCase
 
     public function test_requesting_a_question_by_its_raw_numeric_id_returns_404(): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->superAdmin()->create();
         $question = Question::factory()->withOptions()->create();
 
         $this->actingAs($admin)
@@ -35,10 +35,10 @@ class ObfuscatedRouteKeyTest extends TestCase
 
     public function test_quiz_attempt_urls_hide_the_raw_primary_key(): void
     {
-        $mahasiswa = User::factory()->mahasiswa()->create();
+        $mahasiswa = User::factory()->peserta()->create();
         $attempt = QuizAttempt::factory()->create(['user_id' => $mahasiswa->id]);
 
-        $this->assertStringNotContainsString("/{$attempt->id}/", route('kuis.result', $attempt));
+        $this->assertStringNotContainsString("/{$attempt->id}/", route('tryout.result', $attempt));
 
         $this->actingAs($mahasiswa)->get("/dashboard/kuis/percobaan/{$attempt->id}/hasil")->assertNotFound();
     }

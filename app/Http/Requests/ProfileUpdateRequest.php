@@ -26,25 +26,8 @@ class ProfileUpdateRequest extends FormRequest
                 'max:255',
                 Rule::unique(User::class)->ignore($this->user()->id),
             ],
-            'nim' => [
-                Rule::requiredIf(fn () => $this->user()->isMahasiswa()),
-                'nullable',
-                'string',
-                'regex:'.User::NIM_PATTERN,
-                Rule::unique(User::class)->ignore($this->user()->id),
-            ],
             'whatsapp' => ['nullable', 'string', 'max:20'],
             'photo' => ['nullable', 'image', 'max:2048'],
-        ];
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    public function messages(): array
-    {
-        return [
-            'nim.regex' => 'NIM harus berupa 8–20 digit angka.',
         ];
     }
 }

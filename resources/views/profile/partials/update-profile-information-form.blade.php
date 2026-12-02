@@ -1,11 +1,11 @@
 @php
-    $isMahasiswa = $user->isMahasiswa();
+    $isPeserta = $user->isPeserta();
 @endphp
 
 <section>
     <header>
         <h2 class="text-lg font-extrabold text-slate-900 tracking-tight">Informasi Profil</h2>
-        <p class="mt-1 text-sm text-slate-500">{{ $isMahasiswa ? 'Perbarui foto, NIM, dan data kontak kamu.' : 'Perbarui foto dan data akun kamu.' }}</p>
+        <p class="mt-1 text-sm text-slate-500">{{ $isPeserta ? 'Perbarui foto dan data kontak kamu.' : 'Perbarui foto dan data akun kamu.' }}</p>
         <p class="mt-1 text-xs text-slate-500">Kolom bertanda <span class="text-danger-600">*</span> wajib diisi.</p>
     </header>
 
@@ -86,21 +86,6 @@
         </div>
 
         <div class="grid sm:grid-cols-2 gap-4">
-            <div>
-                <label for="nim" class="block text-sm font-semibold text-slate-700 mb-1.5">NIM @if ($isMahasiswa)<span class="text-danger-600" aria-hidden="true">*</span>@endif</label>
-                <input
-                    id="nim"
-                    name="nim"
-                    type="text"
-                    value="{{ old('nim', $user->nim) }}"
-                    inputmode="numeric"
-                    maxlength="20"
-                    @if ($isMahasiswa) required @endif
-                    placeholder="Nomor Induk Mahasiswa"
-                    class="block w-full rounded-lg border px-4 py-2.5 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 @error('nim') border-danger-600 focus:ring-danger-600/30 @else border-slate-300 focus:border-navy-500 focus:ring-navy-500/20 @enderror"
-                >
-                <x-input-error class="mt-1.5" :messages="$errors->get('nim')" />
-            </div>
             <div>
                 <label for="whatsapp" class="block text-sm font-semibold text-slate-700 mb-1.5">Nomor WhatsApp</label>
                 <input

@@ -1,8 +1,8 @@
 /**
- * Logika halaman pengerjaan kuis section (Alpine component `quizExam`). Lihat ATURAN-KUIS.md.
+ * Logika halaman pengerjaan tryout section (Alpine component `quizExam`). Lihat ATURAN-KUIS.md.
  *
  * Pengawasan (§5):
- * - Kuis hanya bisa dikerjakan dalam layar penuh; soal tertutup sampai mahasiswa masuk layar penuh.
+ * - Tryout hanya bisa dikerjakan dalam layar penuh; soal tertutup sampai mahasiswa masuk layar penuh.
  * - Keluar layar penuh, pindah tab/aplikasi, tombol kembali, dan memuat ulang halaman = 1 peringatan.
  *   Jumlah peringatan disimpan server; melebihi batas → percobaan dikirim & dinilai otomatis.
  * - Berada di luar halaman lebih dari batas detik → percobaan dikirim & dinilai otomatis.
@@ -39,7 +39,7 @@ export default (config) => ({
     violationCount: config.violationCount,
     maxWarnings: config.maxWarnings,
     maxAwaySeconds: config.maxAwaySeconds,
-    violationReason: config.reopened ? 'Halaman kuis dimuat ulang atau dibuka kembali.' : '',
+    violationReason: config.reopened ? 'Halaman tryout dimuat ulang atau dibuka kembali.' : '',
     inViolation: false,
     settleUntil: 0,
     blurTimer: null,
@@ -360,7 +360,7 @@ export default (config) => ({
             this.settleUntil = Date.now() + 2000;
         } catch (error) {
             this.violationReason = error?.message === 'begin'
-                ? 'Gagal memulai kuis. Periksa koneksi internet lalu coba lagi.'
+                ? 'Gagal memulai tryout. Periksa koneksi internet lalu coba lagi.'
                 : 'Browser menolak mode layar penuh. Coba lagi, atau gunakan browser lain (Chrome, Edge, Firefox).';
             if (!this.hasBegun && document.fullscreenElement) document.exitFullscreen().catch(() => {});
         } finally {
@@ -596,7 +596,7 @@ export default (config) => ({
             this.blurTimer = setTimeout(() => {
                 if (document.hasFocus() || document.hidden || this.unloading) return;
                 this.markAway({ certain: true });
-                this.registerViolation('Jendela kuis kehilangan fokus (berpindah aplikasi atau jendela).', { certain: true });
+                this.registerViolation('Jendela tryout kehilangan fokus (berpindah aplikasi atau jendela).', { certain: true });
             }, afterSettling(1000));
         });
         window.addEventListener('focus', () => {

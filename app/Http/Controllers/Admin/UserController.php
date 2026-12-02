@@ -10,58 +10,44 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
-use Spatie\Permission\Models\Role;
 
+/**
+ * Kelola pengguna: persetujuan pendaftaran tertutup, buat akun langsung, ubah, nonaktifkan (PRD AUTH-01).
+ */
 class UserController extends Controller
 {
     public function index(Request $request): View
     {
-        $isMahasiswaPage = $request->route('group') === AppPermissions::ROLE_MAHASISWA;
         $search = $request->string('q')->trim()->toString();
         $selectedRole = $request->string('role')->toString();
         $selectedStatus = $request->string('status')->toString();
 
-        $baseQuery = fn () => $isMahasiswaPage
-            ? User::role(AppPermissions::ROLE_MAHASISWA)
-            : User::whereDoesntHave('roles', fn ($query) => $query->where('name', AppPermissions::ROLE_MAHASISWA));
-
-        $users = $baseQuery()
+        $users = User::query()
             ->with('roles')
             ->when($search, fn ($query) => $query->where(
-                fn ($query) => $query->where('name', 'like', "%{$search}%")
-                    ->orWhere('email', 'like', "%{$search}%")
-                    ->orWhere('nim', 'like', "%{$search}%")
+                fn ($query) => $query->where('name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%")
             ))
-            ->when(! $isMahasiswaPage && $selectedRole, fn ($query) => $query->role($selectedRole))
-            ->when(in_array($selectedStatus, ['aktif', 'nonaktif'], true), fn ($query) => $query->where('status', $selectedStatus))
+            ->when(array_key_exists($selectedRole, AppPermissions::ROLE_LABELS), fn ($query) => $query->role($selectedRole))
+            ->when(array_key_exists($selectedStatus, User::STATUSES), fn ($query) => $query->where('status', $selectedStatus))
+            ->orderByRaw("CASE WHEN status = 'menunggu' THEN 0 ELSE 1 END")
             ->latest()
             ->paginate($this->perPage($request))
             ->withQueryString();
 
         $stats = [
-            'total' => $baseQuery()->count(),
-            'aktif' => $baseQuery()->where('status', 'aktif')->count(),
-            'nonaktif' => $baseQuery()->where('status', 'nonaktif')->count(),
-            'baru' => $baseQuery()->where('created_at', '>=', now()->startOfMonth())->count(),
+            'total' => User::count(),
+            'menunggu' => User::where('status', 'menunggu')->count(),
+            'aktif' => User::where('status', 'aktif')->count(),
+            'nonaktif' => User::where('status', 'nonaktif')->count(),
         ];
 
-        if ($isMahasiswaPage) {
-            return view('admin.users.mahasiswa', compact('users', 'stats', 'search', 'selectedStatus'));
-        }
-
-        $roles = Role::where('name', '!=', AppPermissions::ROLE_MAHASISWA)->orderBy('name')->pluck('name');
-
-        return view('admin.users.index', compact('users', 'roles', 'stats', 'search', 'selectedRole', 'selectedStatus'));
+        return view('admin.users.index', compact('users', 'stats', 'search', 'selectedRole', 'selectedStatus'));
     }
 
-    public function create(Request $request): View
+    public function create(): View
     {
-        $defaultRole = $request->query('role') === AppPermissions::ROLE_MAHASISWA ? AppPermissions::ROLE_MAHASISWA : null;
-
         return view('admin.users.create', [
             'user' => new User(['status' => 'aktif']),
-            'roles' => Role::orderBy('name')->pluck('name'),
-            'defaultRole' => $defaultRole,
         ]);
     }
 
@@ -75,24 +61,20 @@ class UserController extends Controller
         $user->save();
         $user->syncRoles([$data['role']]);
 
-        return redirect()->route($this->listRouteFor($data['role']))->with('status', "Pengguna \"{$user->name}\" berhasil ditambahkan.");
+        return redirect()->route('admin.users.index')->with('status', "Pengguna \"{$user->name}\" berhasil ditambahkan.");
     }
 
     public function edit(User $user): View
     {
-        return view('admin.users.edit', [
-            'user' => $user,
-            'roles' => Role::orderBy('name')->pluck('name'),
-        ]);
+        return view('admin.users.edit', ['user' => $user]);
     }
 
     public function update(Request $request, User $user): RedirectResponse
     {
         $data = $this->validated($request, $user);
-        $isSelf = $request->user()->is($user);
 
-        if ($isSelf && ($data['role'] !== $user->getRoleNames()->first() || $data['status'] !== 'aktif')) {
-            return back()->withInput()->withErrors(['role' => 'Anda tidak dapat mengubah role atau menonaktifkan akun Anda sendiri.']);
+        if ($request->user()->is($user) && ($data['role'] !== $user->getRoleNames()->first() || $data['status'] !== 'aktif')) {
+            return back()->withInput()->withErrors(['role' => 'Anda tidak dapat mengubah peran atau menonaktifkan akun Anda sendiri.']);
         }
 
         if (blank($data['password'] ?? null)) {
@@ -104,7 +86,20 @@ class UserController extends Controller
         $user->save();
         $user->syncRoles([$data['role']]);
 
-        return redirect()->route($this->listRouteFor($data['role']))->with('status', "Pengguna \"{$user->name}\" berhasil diperbarui.");
+        return redirect()->route('admin.users.index')->with('status', "Pengguna \"{$user->name}\" berhasil diperbarui.");
+    }
+
+    /**
+     * Setujui pendaftar: akun aktif dan bisa masuk.
+     */
+    public function approve(User $user): RedirectResponse
+    {
+        abort_unless($user->isPending(), 404);
+
+        $user->status = 'aktif';
+        $user->save();
+
+        return back()->with('status', "Pendaftaran \"{$user->name}\" disetujui.");
     }
 
     public function destroy(Request $request, User $user): RedirectResponse
@@ -118,23 +113,20 @@ class UserController extends Controller
         return back()->with('status', 'Pengguna berhasil dihapus.');
     }
 
-    private function listRouteFor(string $role): string
-    {
-        return $role === AppPermissions::ROLE_MAHASISWA ? 'admin.mahasiswa.index' : 'admin.users.index';
-    }
-
     /**
-     * @return array{name: string, email: string, nim: ?string, whatsapp: ?string, role: string, status: string, password?: ?string}
+     * @return array{name: string, email: string, whatsapp: ?string, education: ?string, major: ?string, province: ?string, role: string, status: string, password?: ?string}
      */
     private function validated(Request $request, ?User $user = null): array
     {
         return $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', Rule::unique(User::class)->ignore($user?->id)],
-            'nim' => ['nullable', 'required_if:role,'.AppPermissions::ROLE_MAHASISWA, 'string', 'regex:'.User::NIM_PATTERN, Rule::unique(User::class)->ignore($user?->id)],
             'whatsapp' => ['nullable', 'string', 'max:20'],
-            'role' => ['required', 'string', Rule::exists('roles', 'name')],
-            'status' => ['required', Rule::in(['aktif', 'nonaktif'])],
+            'education' => ['nullable', Rule::in(array_keys(User::EDUCATIONS))],
+            'major' => ['nullable', 'string', 'max:150'],
+            'province' => ['nullable', Rule::in(config('provinces'))],
+            'role' => ['required', Rule::in(AppPermissions::SYSTEM_ROLES)],
+            'status' => ['required', Rule::in(array_keys(User::STATUSES))],
             'password' => [$user ? 'nullable' : 'required', 'confirmed', Password::defaults()],
         ]);
     }

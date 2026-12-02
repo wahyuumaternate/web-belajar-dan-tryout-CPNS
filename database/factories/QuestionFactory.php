@@ -3,7 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\Question;
-use App\Models\Section;
+use App\Support\Skd;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -17,25 +17,38 @@ class QuestionFactory extends Factory
     public function definition(): array
     {
         return [
-            'section_id' => Section::factory(),
+            'category' => Skd::TWK,
+            'subcategory' => 'nasionalisme',
             'question_text' => fake()->sentence().'?',
             'explanation' => fake()->sentence(),
-            'topic' => null,
             'difficulty' => 'sedang',
             'status' => 'siap',
         ];
     }
 
     /**
-     * Soal dengan sejumlah pilihan; pilihan pertama (indeks 0) adalah kunci jawaban.
+     * Soal pada satu subtes dengan subkategori pertamanya.
      */
-    public function withOptions(int $count = 4, int $correctIndex = 0): static
+    public function category(string $category): static
     {
-        return $this->afterCreating(function (Question $question) use ($count, $correctIndex) {
-            foreach (range(0, $count - 1) as $i) {
+        return $this->state([
+            'category' => $category,
+            'subcategory' => Skd::subcategoryKeys($category)[0],
+        ]);
+    }
+
+    /**
+     * Lima pilihan. TWK/TIU: pilihan pada `$correctIndex` adalah kunci. TKP: poin 5,4,3,2,1 berurutan
+     * (pilihan indeks 0 bernilai 5).
+     */
+    public function withOptions(int $correctIndex = 0): static
+    {
+        return $this->afterCreating(function (Question $question) use ($correctIndex) {
+            foreach (range(0, Skd::OPTION_COUNT - 1) as $i) {
                 $question->options()->create([
                     'option_text' => "Pilihan {$i}",
-                    'is_correct' => $i === $correctIndex,
+                    'is_correct' => ! $question->usesOptionPoints() && $i === $correctIndex,
+                    'points' => $question->usesOptionPoints() ? Skd::TKP_MAX_POINTS - $i : 0,
                     'order' => $i,
                 ]);
             }

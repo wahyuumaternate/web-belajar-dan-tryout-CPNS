@@ -1,6 +1,6 @@
 <x-guest-layout>
-    <h1 class="text-3xl font-extrabold text-slate-900 tracking-tight">Buat Akun Mahasiswa</h1>
-    <p class="mt-2 text-slate-500">Khusus mahasiswa Program Studi Informatika. Data dapat diperbarui di menu Profil.</p>
+    <h1 class="text-3xl font-extrabold text-slate-900 tracking-tight">Daftar Peserta</h1>
+    <p class="mt-2 text-slate-500">Khusus lingkaran Tongkrongan IT. Akunmu aktif setelah disetujui admin. Gratis selamanya.</p>
 
     <form method="POST" action="{{ route('register') }}" class="mt-8 space-y-5">
         @csrf
@@ -22,21 +22,27 @@
             <x-input-error :messages="$errors->get('name')" class="mt-1.5" />
         </div>
 
-        {{-- NIM --}}
-        <div>
-            <label for="nim" class="block text-sm font-bold text-slate-700 mb-1.5">NIM</label>
-            <input
-                id="nim"
-                type="text"
-                name="nim"
-                value="{{ old('nim') }}"
-                required
-                inputmode="numeric"
-                maxlength="20"
-                placeholder="Nomor Induk Mahasiswa"
-                class="block w-full rounded-lg border transition px-4 py-2.5 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 @error('nim') border-danger-600 focus:border-danger-600 focus:ring-danger-600/20 @else border-slate-300 focus:border-sky-500 focus:ring-sky-500/20 @enderror"
-            >
-            <x-input-error :messages="$errors->get('nim')" class="mt-1.5" />
+        <div class="grid gap-5 sm:grid-cols-2">
+            <div>
+                <label for="education" class="block text-sm font-bold text-slate-700 mb-1.5">Pendidikan Terakhir</label>
+                <select id="education" name="education" required class="block w-full rounded-lg border transition px-4 py-2.5 text-slate-900 focus:outline-none focus:ring-2 border-slate-300 focus:border-sky-500 focus:ring-sky-500/20">
+                    <option value="">Pilih</option>
+                    @foreach (\App\Models\User::EDUCATIONS as $value => $label)
+                        <option value="{{ $value }}" @selected(old('education') === $value)>{{ $label }}</option>
+                    @endforeach
+                </select>
+                <x-input-error :messages="$errors->get('education')" class="mt-1.5" />
+            </div>
+            <div>
+                <label for="province" class="block text-sm font-bold text-slate-700 mb-1.5">Provinsi Domisili</label>
+                <select id="province" name="province" required class="block w-full rounded-lg border transition px-4 py-2.5 text-slate-900 focus:outline-none focus:ring-2 border-slate-300 focus:border-sky-500 focus:ring-sky-500/20">
+                    <option value="">Pilih</option>
+                    @foreach (config('provinces') as $province)
+                        <option value="{{ $province }}" @selected(old('province') === $province)>{{ $province }}</option>
+                    @endforeach
+                </select>
+                <x-input-error :messages="$errors->get('province')" class="mt-1.5" />
+            </div>
         </div>
 
         {{-- Email --}}

@@ -4,11 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\Question;
 use App\Models\QuestionOption;
+use App\Models\Quiz;
 use App\Models\QuizAttempt;
-use App\Models\Section;
-use App\Services\LearningProgressService;
 use App\Services\QuizAttemptService;
 use App\Services\QuizGradingService;
+use App\Services\SkdResultService;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -17,87 +17,84 @@ use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 /**
- * Kuis akhir section bagi mahasiswa (PRD QUIZ-02 s.d. QUIZ-07).
+ * Tryout CAT bagi peserta: daftar, pengerjaan dengan pengawasan, dan hasil (PRD TRY, HASIL).
  */
 class QuizController extends Controller
 {
-    private const VIOLATION_MESSAGE = 'Kuis dikirim dan dinilai otomatis karena batas pelanggaran aturan kuis terlampaui.';
+    private const VIOLATION_MESSAGE = 'Tryout dikirim dan dinilai otomatis karena batas pelanggaran aturan tryout terlampaui.';
 
-    private const ABANDONED_MESSAGE = 'Percobaan sebelumnya dibatalkan karena waktunya tidak pernah dimulai. Tekan Mulai kuis untuk memulai percobaan baru.';
+    private const ABANDONED_MESSAGE = 'Percobaan sebelumnya dibatalkan karena waktunya tidak pernah dimulai. Tekan Mulai tryout untuk memulai percobaan baru.';
 
     private const CLIENT_TOKEN_HEADER = 'X-Quiz-Token';
 
-    public function __construct(
-        private LearningProgressService $progress,
-        private QuizAttemptService $attempts,
-    ) {}
+    public function __construct(private QuizAttemptService $attempts) {}
 
-    public function show(Request $request, Section $section): View
+    /**
+     * Daftar tryout dipublikasikan beserta status pengerjaan peserta.
+     */
+    public function index(Request $request): View
     {
         $user = $request->user();
-        $quiz = $section->quiz;
 
-        abort_unless($section->isPublished() && $quiz?->isPublished(), 404);
+        $quizzes = Quiz::published()->latest('id')->get();
+        $attempts = QuizAttempt::where('user_id', $user->id)
+            ->whereIn('quiz_id', $quizzes->pluck('id'))
+            ->get()
+            ->groupBy('quiz_id');
 
-        $progress = $this->progress->forSection($user, $section);
+        return view('tryout.index', [
+            'quizzes' => $quizzes,
+            'attempts' => $attempts,
+        ]);
+    }
 
-        if ($user->isMahasiswa()) {
-            abort_unless($progress?->isUnlocked, 403, 'Section ini masih terkunci.');
+    public function show(Request $request, Quiz $quiz): View
+    {
+        $user = $request->user();
 
-            $this->attempts->finalizeExpiredFor($quiz, $user);
-        }
+        abort_unless($quiz->isPublished() || $user->isSuperAdmin(), 404);
+
+        $this->attempts->finalizeExpiredFor($quiz, $user);
 
         $history = $quiz->attempts()->where('user_id', $user->id)->latest('id')->get();
 
-        return view('kuis.show', [
-            'section' => $section,
+        return view('tryout.show', [
             'quiz' => $quiz,
-            'progress' => $progress,
             'history' => $history,
             'ongoing' => $history->firstWhere('status', 'berlangsung'),
-            'remainingAttempts' => $quiz->remainingAttemptsFor($user),
             'retryAvailableAt' => $quiz->retryAvailableAtFor($user),
         ]);
     }
 
-    public function start(Request $request, Section $section): RedirectResponse
+    public function start(Request $request, Quiz $quiz): RedirectResponse
     {
-        $user = $request->user();
-        $quiz = $section->quiz;
-
-        abort_unless($section->isPublished() && $quiz?->isPublished(), 404);
-
-        // Kunci kuis ditegakkan di server, bukan hanya dengan menyembunyikan tombol (PRD QUIZ-02).
-        if (! $this->progress->forSection($user, $section)?->isQuizUnlocked()) {
-            return redirect()->route('kuis.show', $section)
-                ->with('error', 'Kuis masih terkunci. Tandai semua materi di section ini sebagai selesai terlebih dahulu.');
-        }
+        abort_unless($quiz->isPublished(), 404);
 
         try {
-            $attempt = $this->attempts->start($quiz, $user);
+            $attempt = $this->attempts->start($quiz, $request->user());
         } catch (DomainException $exception) {
-            return redirect()->route('kuis.show', $section)->with('error', $exception->getMessage());
+            return redirect()->route('tryout.show', $quiz)->with('error', $exception->getMessage());
         }
 
-        return redirect()->route('kuis.attempt', $attempt);
+        return redirect()->route('tryout.attempt', $attempt);
     }
 
     /**
      * Halaman pengerjaan. Sebelum waktu berjalan hanya layar aturan yang dikirim; soal baru dikirim setelah
-     * mahasiswa menekan "Masuk layar penuh & mulai" (ATURAN-KUIS.md §3).
+     * peserta menekan "Masuk layar penuh & mulai" (ATURAN-KUIS.md §3).
      */
     public function attempt(Request $request, QuizAttempt $attempt): View|RedirectResponse
     {
         $this->authorizeOwner($request, $attempt);
 
         if ($this->attempts->discardIfAbandoned($attempt)) {
-            return redirect()->route('kuis.show', $attempt->quiz->section)->with('error', self::ABANDONED_MESSAGE);
+            return redirect()->route('tryout.show', $attempt->quiz)->with('error', self::ABANDONED_MESSAGE);
         }
 
         $attempt = $this->attempts->finalizeIfExpired($attempt);
 
         if ($attempt->isFinished()) {
-            return redirect()->route('kuis.result', $attempt);
+            return redirect()->route('tryout.result', $attempt);
         }
 
         // Membuka halaman lagi setelah soal dikirim dihitung sebagai pelanggaran, lalu halaman ini yang terikat.
@@ -105,14 +102,14 @@ class QuizController extends Controller
         $attempt = $attempt->fresh();
 
         if ($attempt->isFinished()) {
-            return redirect()->route('kuis.result', $attempt)->with('error', self::VIOLATION_MESSAGE);
+            return redirect()->route('tryout.result', $attempt)->with('error', self::VIOLATION_MESSAGE);
         }
 
-        $attempt->load('quiz.section');
+        $attempt->load('quiz');
 
         $questions = $attempt->hasBegun() ? $this->orderedQuestions($attempt) : null;
 
-        return view('kuis.attempt', [
+        return view('tryout.attempt', [
             'attempt' => $attempt,
             'questions' => $questions,
             'answerState' => $this->answerState($attempt),
@@ -122,7 +119,7 @@ class QuizController extends Controller
     }
 
     /**
-     * Mulai menghitung waktu (dipanggil saat mahasiswa pertama kali masuk layar penuh) dan kirim soal.
+     * Mulai menghitung waktu (dipanggil saat peserta pertama kali masuk layar penuh) dan kirim soal.
      * Idempoten untuk waktu; soal dan token hanya dikirim sekali (lihat QuizAttemptService::begin()).
      */
     public function begin(Request $request, QuizAttempt $attempt): JsonResponse
@@ -132,32 +129,32 @@ class QuizController extends Controller
         if ($this->attempts->discardIfAbandoned($attempt)) {
             return response()->json([
                 'message' => self::ABANDONED_MESSAGE,
-                'redirect' => route('kuis.show', $attempt->quiz->section),
+                'redirect' => route('tryout.show', $attempt->quiz),
             ], 410);
         }
 
         $attempt = $this->attempts->finalizeIfExpired($attempt);
 
         if (! $attempt->isOngoing()) {
-            return response()->json(['finished' => true, 'redirect' => route('kuis.result', $attempt)], 422);
+            return response()->json(['finished' => true, 'redirect' => route('tryout.result', $attempt)], 422);
         }
 
         ['attempt' => $attempt, 'token' => $token] = $this->attempts->begin($attempt);
 
         if ($token === null) {
             return response()->json([
-                'message' => 'Waktu kuis ini sudah berjalan. Muat ulang halaman untuk melanjutkan.',
+                'message' => 'Waktu tryout ini sudah berjalan. Muat ulang halaman untuk melanjutkan.',
                 'reload' => true,
             ], 409);
         }
 
-        $attempt->load('quiz.section');
+        $attempt->load('quiz');
 
         return response()->json([
             'deadline' => $attempt->deadlineAt()->getTimestampMs(),
             'server_now' => now()->getTimestampMs(),
             'token' => $token,
-            'html' => view('kuis._questions', [
+            'html' => view('tryout._questions', [
                 'attempt' => $attempt,
                 'questions' => $this->orderedQuestions($attempt),
             ])->render(),
@@ -224,7 +221,7 @@ class QuizController extends Controller
         }
 
         if (! $attempt->hasBegun()) {
-            return response()->json(['message' => 'Kuis belum dimulai. Masuk layar penuh terlebih dahulu.'], 409);
+            return response()->json(['message' => 'Tryout belum dimulai. Masuk layar penuh terlebih dahulu.'], 409);
         }
 
         if ($conflict = $this->rejectForeignClient($request, $attempt)) {
@@ -283,45 +280,47 @@ class QuizController extends Controller
         $attempt = $this->attempts->finalizeIfExpired($attempt);
 
         if ($attempt->isOngoing() && ! $attempt->hasBegun()) {
-            return redirect()->route('kuis.attempt', $attempt);
+            return redirect()->route('tryout.attempt', $attempt);
         }
 
         // Kiriman dari tab/perangkat yang sudah tidak terikat harus membuka halaman pengerjaan lagi.
         if ($attempt->isOngoing() && ! $attempt->isBoundTo($this->clientToken($request))) {
-            return redirect()->route('kuis.attempt', $attempt);
+            return redirect()->route('tryout.attempt', $attempt);
         }
 
         if ($attempt->isOngoing()) {
             $grader->grade($attempt, $attempt->isExpired() ? QuizAttempt::SUBMIT_TIMEOUT : QuizAttempt::SUBMIT_MANUAL);
         }
 
-        return redirect()->route('kuis.result', $attempt);
+        return redirect()->route('tryout.result', $attempt);
     }
 
-    public function result(Request $request, QuizAttempt $attempt): View
+    public function result(Request $request, QuizAttempt $attempt, SkdResultService $results): View
     {
         $user = $request->user();
         $isOwner = $attempt->user_id === $user->id;
 
-        // Selain pemilik: pemantau yang mengampu mata kuliah kuis ini (admin selalu boleh).
-        abort_unless($isOwner || ($user->can('pantau-progres') && $user->can('kelola-section', $attempt->quiz->section)), 403);
+        abort_unless($isOwner || $user->isSuperAdmin(), 403);
 
         $attempt = $this->attempts->finalizeIfExpired($attempt);
 
-        // Kunci & pembahasan hanya setelah percobaan selesai (PRD QUIZ-07).
+        // Kunci & pembahasan hanya setelah percobaan selesai (PRD HASIL-02).
         abort_unless($attempt->isFinished(), 404);
 
-        $attempt->load(['quiz.section', 'user', 'answers.selectedOption']);
+        $attempt->load(['quiz', 'user.targetAgencies', 'answers.selectedOption', 'answers.question:id,category,subcategory']);
 
-        $questions = $this->orderedQuestions($attempt);
-        $showDiscussion = ! $isOwner || $attempt->quiz->revealsKeyTo($user);
-
-        return view('kuis.result', [
+        return view('tryout.result', [
             'attempt' => $attempt,
-            'questions' => $questions,
+            'questions' => $this->orderedQuestions($attempt),
             'answers' => $attempt->answers->keyBy('question_id'),
-            'showDiscussion' => $showDiscussion,
+            'showDiscussion' => ! $isOwner || $attempt->quiz->revealsKeyTo($user),
             'isOwner' => $isOwner,
+            'rank' => $results->rankOf($attempt),
+            'agencyRanks' => $attempt->user->targetAgencies->map(fn ($agency) => [
+                'agency' => $agency,
+                'rank' => $results->rankOf($attempt, $agency),
+            ]),
+            'breakdown' => $results->subcategoryBreakdown($attempt),
         ]);
     }
 
@@ -393,7 +392,7 @@ class QuizController extends Controller
         }
 
         return response()->json([
-            'message' => 'Kuis ini sedang dibuka di tab atau perangkat lain.',
+            'message' => 'Tryout ini sedang dibuka di tab atau perangkat lain.',
             'device_conflict' => true,
         ], 409);
     }
@@ -401,9 +400,9 @@ class QuizController extends Controller
     private function finishedResponse(QuizAttempt $attempt): JsonResponse
     {
         return response()->json([
-            'message' => 'Percobaan kuis sudah berakhir.',
+            'message' => 'Percobaan tryout sudah berakhir.',
             'finished' => true,
-            'redirect' => route('kuis.result', $attempt),
+            'redirect' => route('tryout.result', $attempt),
         ], 422);
     }
 
@@ -413,7 +412,7 @@ class QuizController extends Controller
             'violations' => $attempt->violation_count,
             'max_warnings' => QuizAttempt::MAX_VIOLATION_WARNINGS,
             'finished' => $attempt->isFinished(),
-            'redirect' => $attempt->isFinished() ? route('kuis.result', $attempt) : null,
+            'redirect' => $attempt->isFinished() ? route('tryout.result', $attempt) : null,
         ]);
     }
 

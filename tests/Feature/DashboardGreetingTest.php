@@ -37,7 +37,7 @@ class DashboardGreetingTest extends TestCase
         // Waktu disetel dalam UTC agar terbukti sapaan dihitung dengan zona Asia/Jayapura (UTC+9).
         $this->travelTo(Carbon::parse("2026-11-24 {$witTime}", 'Asia/Jayapura')->utc());
 
-        $this->actingAs(User::factory()->admin()->create(['name' => 'Wahyu Admin']))
+        $this->actingAs(User::factory()->superAdmin()->create(['name' => 'Wahyu Admin']))
             ->get(route('dashboard'))
             ->assertOk()
             ->assertSee("Selamat {$salam}, Wahyu!");

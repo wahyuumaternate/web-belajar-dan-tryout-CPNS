@@ -6,24 +6,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <title>{{ config('app.name', 'LMS Prodi Informatika') }} - Program Studi Informatika</title>
+    <title>{{ config('app.name', 'Tongkrongan IT') }} - Belajar & Tryout SKD CPNS</title>
     <meta name="robots" content="noindex, nofollow">
-    <meta name="description" content="Masuk atau daftar akun mahasiswa LMS Prodi Informatika untuk mempelajari materi per section dan mengerjakan kuis Program Studi Informatika.">
+    <meta name="description" content="Tongkrongan IT: platform belajar dan tryout SKD CPNS gratis dengan sistem CAT, pembahasan, dan leaderboard.">
 
     <!-- Open Graph -->
     <meta property="og:type" content="website">
-    <meta property="og:site_name" content="LMS Prodi Informatika">
-    <meta property="og:title" content="{{ config('app.name', 'LMS Prodi Informatika') }} - Program Studi Informatika">
-    <meta property="og:description" content="Masuk atau daftar akun mahasiswa LMS Prodi Informatika untuk mempelajari materi per section dan mengerjakan kuis Program Studi Informatika.">
+    <meta property="og:site_name" content="Tongkrongan IT">
+    <meta property="og:title" content="{{ config('app.name', 'Tongkrongan IT') }} - Belajar & Tryout SKD CPNS">
+    <meta property="og:description" content="Tongkrongan IT: platform belajar dan tryout SKD CPNS gratis dengan sistem CAT, pembahasan, dan leaderboard.">
     <meta property="og:image" content="{{ asset('assets/open-graph.png') }}">
     <meta name="twitter:card" content="summary_large_image">
     <meta property="og:url" content="{{ url()->current() }}">
     <meta property="og:locale" content="id_ID">
 
     <!-- Favicon -->
-    <link rel="icon" type="image/png" href="{{ asset('Logo_Universitas_Khairun.png') }}">
-    <link rel="shortcut icon" type="image/png" href="{{ asset('Logo_Universitas_Khairun.png') }}">
-    <link rel="apple-touch-icon" href="{{ asset('Logo_Universitas_Khairun.png') }}">
+    <link rel="icon" type="image/svg+xml" href="{{ asset('tongkrongan-it.svg') }}">
+    <link rel="shortcut icon" type="image/svg+xml" href="{{ asset('tongkrongan-it.svg') }}">
+    <link rel="apple-touch-icon" href="{{ asset('tongkrongan-it.svg') }}">
 
     <script>document.documentElement.classList.add('js');</script>
 
@@ -44,29 +44,29 @@
 
             <a href="{{ route('login') }}" class="relative z-10 flex items-center gap-3">
                 <span class="flex items-center justify-center h-10 w-10 shrink-0 rounded-xl bg-white/10 ring-1 ring-white/15 overflow-hidden">
-                    <img src="{{ asset('Logo_Universitas_Khairun.png') }}" alt="Logo Universitas Khairun" class="h-full w-full object-contain p-1">
+                    <img src="{{ asset('tongkrongan-it.svg') }}" alt="Logo Tongkrongan IT" class="h-full w-full object-contain p-1">
                 </span>
                 <div class="leading-tight">
-                    <p class="font-extrabold tracking-wide">LMS PRODI INFORMATIKA</p>
-                    <p class="text-xs text-white/60">Program Studi Informatika</p>
+                    <p class="font-extrabold tracking-wide">TONGKRONGAN IT</p>
+                    <p class="text-xs text-white/60">Belajar & Tryout SKD CPNS</p>
                 </div>
             </a>
 
             <div class="relative z-10" data-reveal="left">
                 <span class="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-medium ring-1 ring-white/15 backdrop-blur">
                     <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
-                    Learning Management System
+                    Tryout SKD CPNS · Gratis
                 </span>
 
                 <h2 class="mt-6 text-4xl font-extrabold leading-[1.1] tracking-tight">
-                    Belajar terarah,<br>kuliah lebih mudah.
+                    Latihan rutin,<br>lolos ambang batas SKD.
                 </h2>
                 <p class="mt-4 max-w-sm text-white/70 leading-relaxed">
-                    Akses materi kuliah, ujian online, dan hasil belajar dalam satu dashboard.
+                    Tryout CAT TWK, TIU, dan TKP lengkap dengan pembahasan, analisis subkategori, dan leaderboard per instansi.
                 </p>
 
                 <ul class="mt-8 space-y-3" data-reveal-stagger="150" data-reveal-child="left">
-                    @foreach (['Materi terstruktur per section', 'Kuis akhir section dengan penilaian otomatis', 'Pantau progres belajarmu sendiri'] as $benefit)
+                    @foreach (['Tryout CAT format baku 110 soal, 100 menit', 'Cek lolos ambang batas per subtes', 'Bandingkan nilai dengan pengincar instansi yang sama'] as $benefit)
                         <li class="flex items-center gap-3 rounded-xl bg-white/[0.07] px-4 py-3 ring-1 ring-white/10 backdrop-blur">
                             <span class="flex items-center justify-center w-6 h-6 shrink-0 rounded-full bg-sky-500 text-white">
                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7" /></svg>
@@ -78,7 +78,7 @@
             </div>
 
             <p class="relative z-10 text-xs text-white/50">
-                &copy; {{ date('Y') }} Program Studi Informatika
+                &copy; {{ date('Y') }} Tongkrongan IT
             </p>
         </div>
 
@@ -87,11 +87,11 @@
             <div class="w-full max-w-md">
                 <a href="{{ route('login') }}" class="lg:hidden flex items-center gap-3 mb-8">
                     <span class="flex items-center justify-center h-10 w-10 shrink-0 rounded-xl bg-[#0B1A4A] overflow-hidden">
-                        <img src="{{ asset('Logo_Universitas_Khairun.png') }}" alt="Logo Universitas Khairun" class="h-full w-full object-contain p-1">
+                        <img src="{{ asset('tongkrongan-it.svg') }}" alt="Logo Tongkrongan IT" class="h-full w-full object-contain p-1">
                     </span>
                     <div class="leading-tight">
-                        <p class="font-extrabold text-lg text-slate-900">LMS PRODI INFORMATIKA</p>
-                        <p class="text-xs text-slate-500">Program Studi Informatika</p>
+                        <p class="font-extrabold text-lg text-slate-900">TONGKRONGAN IT</p>
+                        <p class="text-xs text-slate-500">Belajar & Tryout SKD CPNS</p>
                     </div>
                 </a>
 

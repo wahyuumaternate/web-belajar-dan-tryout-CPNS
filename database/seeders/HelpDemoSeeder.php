@@ -10,7 +10,7 @@ use Illuminate\Database\Seeder;
 class HelpDemoSeeder extends Seeder
 {
     /**
-     * Seed demo FAQ dan kontak admin prodi (PRD §8.7).
+     * Seed demo FAQ dan kontak CS Tongkrongan IT (PRD KONTEN-02).
      */
     public function run(): void
     {
@@ -21,10 +21,11 @@ class HelpDemoSeeder extends Seeder
         $admin = User::where('email', config('dev.login_email'))->first() ?? User::first();
 
         $faqs = [
-            ['q' => 'Bagaimana urutan belajar di LMS ini?', 'a' => 'Pelajari section secara berurutan. Di setiap section, buka materi satu per satu lalu tandai selesai. Setelah semua materi selesai, kuis section terbuka.', 'c' => 'Belajar'],
-            ['q' => 'Mengapa section berikutnya masih terkunci?', 'a' => 'Section berikutnya terbuka setelah semua materi di section sebelumnya selesai dan kuisnya lulus.', 'c' => 'Belajar'],
-            ['q' => 'Berapa nilai minimal agar kuis dinyatakan lulus?', 'a' => 'Nilai lulus default adalah 70, namun dosen dapat mengubahnya per kuis. Nilai lulus tercantum di halaman kuis.', 'c' => 'Kuis'],
-            ['q' => 'Apakah saya boleh mengulang kuis?', 'a' => 'Boleh, selama batas percobaan belum tercapai. Nilai yang dicatat untuk section adalah nilai tertinggi.', 'c' => 'Kuis'],
+            ['q' => 'Bagaimana cara mendaftar?', 'a' => 'Daftar dengan email di halaman Daftar. Akunmu aktif setelah disetujui admin Tongkrongan IT, karena platform ini hanya untuk lingkaran terbatas.', 'c' => 'Akun'],
+            ['q' => 'Apakah platform ini berbayar?', 'a' => 'Tidak. Semua tryout, materi, dan pembahasan 100% gratis untuk peserta.', 'c' => 'Akun'],
+            ['q' => 'Apa beda percobaan resmi dan latihan?', 'a' => 'Percobaan pertama di setiap tryout adalah percobaan resmi dan masuk leaderboard. Percobaan berikutnya adalah latihan dan tidak memengaruhi peringkat.', 'c' => 'Tryout'],
+            ['q' => 'Kapan saya dinyatakan lolos ambang batas?', 'a' => 'Hanya bila nilai TWK, TIU, dan TKP masing-masing memenuhi ambang batasnya. Total nilai yang tinggi tidak menutupi subtes yang kurang.', 'c' => 'Tryout'],
+            ['q' => 'Bagaimana penilaian TKP?', 'a' => 'Setiap pilihan jawaban TKP memiliki poin 1 sampai 5. Soal yang tidak dijawab bernilai 0.', 'c' => 'Tryout'],
             ['q' => 'Bagaimana jika saya lupa kata sandi?', 'a' => 'Gunakan fitur "Lupa Kata Sandi" di halaman masuk untuk mengatur ulang kata sandi melalui email terdaftar.', 'c' => 'Akun'],
         ];
 
@@ -40,7 +41,7 @@ class HelpDemoSeeder extends Seeder
         }
 
         CsContact::create([
-            'label' => 'Admin Prodi Informatika',
+            'label' => 'Admin Tongkrongan IT',
             'phone_number' => '6281200000000',
             'is_active' => true,
         ]);

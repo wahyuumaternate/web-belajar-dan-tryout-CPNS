@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
-use App\Models\Course;
+use App\Models\Agency;
+use App\Models\Question;
 use App\Models\Quiz;
-use App\Models\Section;
+use App\Models\SkdThreshold;
 use App\Models\User;
+use App\Services\QuizAttemptService;
 use App\Support\AppPermissions;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -15,25 +17,32 @@ class DemoSeederTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_seeders_build_a_usable_learning_path_and_can_run_twice(): void
+    public function test_seeders_build_a_usable_standard_tryout_and_can_run_twice(): void
     {
         $this->seed(DatabaseSeeder::class);
         $this->seed(DatabaseSeeder::class);
 
-        $this->assertSame(['website-dasar', 'pemrograman-backend'], Section::ordered()->pluck('slug')->all());
-        $this->assertSame(2, Quiz::where('status', 'dipublikasikan')->count());
+        $this->assertSame(1, SkdThreshold::count());
+        $this->assertGreaterThan(0, Agency::count());
 
-        foreach (Quiz::with('section')->get() as $quiz) {
-            $this->assertGreaterThanOrEqual($quiz->question_count, $quiz->section->readyQuestionCount());
+        $quiz = Quiz::where('slug', 'tryout-skd-1')->firstOrFail();
+        $this->assertSame([30, 35, 45], array_values($quiz->composition()));
+        $this->assertTrue($quiz->isPublished());
+        $this->assertTrue($quiz->coversAllSubtests());
+
+        foreach ($quiz->composition() as $category => $count) {
+            $this->assertGreaterThanOrEqual($count, Question::ready()->where('category', $category)->count());
         }
 
-        $mahasiswa = User::where('email', 'mahasiswa@example.com')->firstOrFail();
-        $this->assertTrue($mahasiswa->hasRole(AppPermissions::ROLE_MAHASISWA));
+        $tkpOptionPoints = Question::where('category', 'tkp')->with('options')->get()->flatMap->options->pluck('points');
+        $this->assertTrue($tkpOptionPoints->every(fn (int $points) => $points >= 1 && $points <= 5));
 
-        $course = Course::where('code', 'IF201')->firstOrFail();
-        $this->assertTrue($course->hasStudent($mahasiswa), 'Mahasiswa demo langsung terdaftar di mata kuliah contoh.');
+        $peserta = User::where('email', 'peserta@example.com')->firstOrFail();
+        $this->assertTrue($peserta->hasRole(AppPermissions::ROLE_PESERTA));
 
-        $this->actingAs($mahasiswa)->get(route('belajar.index'))->assertOk()->assertSee('Pemrograman Website');
-        $this->actingAs($mahasiswa)->get(route('belajar.course', $course))->assertOk()->assertSee('Website Dasar');
+        $attempt = app(QuizAttemptService::class)->start($quiz, $peserta);
+        $this->assertCount($quiz->questionCount(), $attempt->question_order);
+
+        $this->actingAs($peserta)->get(route('tryout.index'))->assertOk()->assertSee('Tryout SKD 1');
     }
 }

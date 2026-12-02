@@ -30,7 +30,7 @@
         </button>
 
         <div class="!mt-6 rounded-lg bg-navy-50 px-4 py-3 text-sm text-navy-700">
-            Tidak punya akses ke email? Hubungi admin prodi dengan melampirkan foto KTP.
+            Tidak punya akses ke email? Hubungi admin Tongkrongan IT lewat WhatsApp.
         </div>
     </form>
 </x-guest-layout>

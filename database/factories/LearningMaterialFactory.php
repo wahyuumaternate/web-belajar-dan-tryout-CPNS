@@ -3,7 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\LearningMaterial;
-use App\Models\Section;
+use App\Support\Skd;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 
@@ -20,7 +20,8 @@ class LearningMaterialFactory extends Factory
         $title = fake()->unique()->sentence(4);
 
         return [
-            'section_id' => Section::factory(),
+            'category' => Skd::TWK,
+            'subcategory' => 'nasionalisme',
             'title' => $title,
             'slug' => Str::slug($title).'-'.Str::lower(Str::random(4)),
             'type' => 'artikel',

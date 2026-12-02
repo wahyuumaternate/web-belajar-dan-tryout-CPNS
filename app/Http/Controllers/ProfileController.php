@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Models\Agency;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -19,6 +20,8 @@ class ProfileController extends Controller
     {
         return view('profile.edit', [
             'user' => $request->user(),
+            'agencies' => Agency::active()->orderBy('name')->get(['id', 'name']),
+            'targetIds' => $request->user()->targetAgencies()->pluck('agencies.id')->all(),
         ]);
     }
 

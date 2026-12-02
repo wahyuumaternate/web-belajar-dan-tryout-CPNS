@@ -1,7 +1,7 @@
 @php
     $inputClass = 'block w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-navy-500/20 focus:border-navy-500';
-    $currentRole = old('role', $user->exists ? $user->getRoleNames()->first() : ($defaultRole ?? \App\Support\AppPermissions::ROLE_DOSEN));
-    $backRoute = $currentRole === \App\Support\AppPermissions::ROLE_MAHASISWA ? route('admin.mahasiswa.index') : route('admin.users.index');
+    $currentRole = old('role', $user->exists ? $user->getRoleNames()->first() : \App\Support\AppPermissions::ROLE_PESERTA);
+    $backRoute = route('admin.users.index');
 @endphp
 
 <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm shadow-slate-200/60 lg:p-8 space-y-5">
@@ -21,10 +21,29 @@
             <x-input-error :messages="$errors->get('email')" class="mt-1.5" />
         </div>
         <div>
-            <label for="nim" class="block text-sm font-semibold text-slate-700 mb-1.5">NIM</label>
-            <input id="nim" name="nim" value="{{ old('nim', $user->nim) }}" inputmode="numeric" maxlength="20" class="{{ $inputClass }}">
-            <p class="mt-1.5 text-xs text-slate-400">Wajib untuk role mahasiswa.</p>
-            <x-input-error :messages="$errors->get('nim')" class="mt-1.5" />
+            <label for="education" class="block text-sm font-semibold text-slate-700 mb-1.5">Pendidikan terakhir</label>
+            <select id="education" name="education" class="{{ $inputClass }}">
+                <option value="">—</option>
+                @foreach (\App\Models\User::EDUCATIONS as $value => $label)
+                    <option value="{{ $value }}" @selected(old('education', $user->education) === $value)>{{ $label }}</option>
+                @endforeach
+            </select>
+            <x-input-error :messages="$errors->get('education')" class="mt-1.5" />
+        </div>
+        <div>
+            <label for="major" class="block text-sm font-semibold text-slate-700 mb-1.5">Jurusan</label>
+            <input id="major" name="major" value="{{ old('major', $user->major) }}" class="{{ $inputClass }}">
+            <x-input-error :messages="$errors->get('major')" class="mt-1.5" />
+        </div>
+        <div>
+            <label for="province" class="block text-sm font-semibold text-slate-700 mb-1.5">Provinsi domisili</label>
+            <select id="province" name="province" class="{{ $inputClass }}">
+                <option value="">—</option>
+                @foreach (config('provinces') as $province)
+                    <option value="{{ $province }}" @selected(old('province', $user->province) === $province)>{{ $province }}</option>
+                @endforeach
+            </select>
+            <x-input-error :messages="$errors->get('province')" class="mt-1.5" />
         </div>
         <div>
             <label for="whatsapp" class="block text-sm font-semibold text-slate-700 mb-1.5">WhatsApp</label>
@@ -32,18 +51,19 @@
             <x-input-error :messages="$errors->get('whatsapp')" class="mt-1.5" />
         </div>
         <div>
-            <label for="role" class="block text-sm font-semibold text-slate-700 mb-1.5">Role <span class="text-danger-600">*</span></label>
+            <label for="role" class="block text-sm font-semibold text-slate-700 mb-1.5">Peran <span class="text-danger-600">*</span></label>
             <select id="role" name="role" required class="{{ $inputClass }}">
-                @foreach ($roles as $role)
-                    <option value="{{ $role }}" @selected($currentRole === $role)>{{ \App\Support\AppPermissions::ROLE_LABELS[$role] ?? $role }}</option>
+                @foreach (\App\Support\AppPermissions::ROLE_LABELS as $role => $roleLabel)
+                    <option value="{{ $role }}" @selected($currentRole === $role)>{{ $roleLabel }}</option>
                 @endforeach
             </select>
         </div>
         <div>
             <label for="status" class="block text-sm font-semibold text-slate-700 mb-1.5">Status <span class="text-danger-600">*</span></label>
             <select id="status" name="status" required class="{{ $inputClass }}">
-                <option value="aktif" @selected(old('status', $user->status) === 'aktif')>Aktif</option>
-                <option value="nonaktif" @selected(old('status', $user->status) === 'nonaktif')>Nonaktif (tidak bisa login)</option>
+                @foreach (\App\Models\User::STATUSES as $status => $statusLabel)
+                    <option value="{{ $status }}" @selected(old('status', $user->status) === $status)>{{ $statusLabel }}</option>
+                @endforeach
             </select>
             <x-input-error :messages="$errors->get('status')" class="mt-1.5" />
         </div>

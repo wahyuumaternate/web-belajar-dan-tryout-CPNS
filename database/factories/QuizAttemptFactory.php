@@ -23,11 +23,18 @@ class QuizAttemptFactory extends Factory
             'quiz_id' => Quiz::factory(),
             'user_id' => User::factory(),
             'attempt_number' => 1,
+            'is_official' => true,
             'status' => 'selesai',
-            'score' => 80,
-            'is_passed' => true,
-            'correct_count' => 8,
-            'total_questions' => 10,
+            'score' => 340,
+            'score_twk' => 90,
+            'score_tiu' => 100,
+            'score_tkp' => 150,
+            'threshold_twk' => 65,
+            'threshold_tiu' => 80,
+            'threshold_tkp' => 166,
+            'is_passed' => false,
+            'correct_count' => 38,
+            'total_questions' => 110,
             'question_order' => [],
             'option_order' => [],
             'started_at' => now()->subMinutes(20),
@@ -40,8 +47,32 @@ class QuizAttemptFactory extends Factory
         return $this->state(['score' => $score, 'is_passed' => false]);
     }
 
-    public function passed(float $score = 85): static
+    /**
+     * Percobaan SKD lengkap yang lolos ketiga ambang batas bawaan.
+     */
+    public function passed(): static
     {
-        return $this->state(['score' => $score, 'is_passed' => true]);
+        return $this->state(['score' => 420, 'score_twk' => 100, 'score_tiu' => 120, 'score_tkp' => 200, 'is_passed' => true]);
+    }
+
+    /**
+     * @param  array{0: int, 1: int, 2: int}  $scores  nilai TWK, TIU, TKP
+     */
+    public function scores(array $scores): static
+    {
+        [$twk, $tiu, $tkp] = $scores;
+
+        return $this->state(fn (array $attributes) => [
+            'score_twk' => $twk,
+            'score_tiu' => $tiu,
+            'score_tkp' => $tkp,
+            'score' => $twk + $tiu + $tkp,
+            'is_passed' => $twk >= $attributes['threshold_twk'] && $tiu >= $attributes['threshold_tiu'] && $tkp >= $attributes['threshold_tkp'],
+        ]);
+    }
+
+    public function practice(int $attemptNumber = 2): static
+    {
+        return $this->state(['is_official' => false, 'attempt_number' => $attemptNumber]);
     }
 }

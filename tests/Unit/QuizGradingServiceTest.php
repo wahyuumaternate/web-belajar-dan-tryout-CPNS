@@ -5,83 +5,179 @@ namespace Tests\Unit;
 use App\Models\Question;
 use App\Models\Quiz;
 use App\Models\QuizAttempt;
+use App\Models\SkdThreshold;
 use App\Models\User;
 use App\Services\QuizGradingService;
+use App\Support\Skd;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Nilai = benar ÷ jumlah soal × 100; soal tidak dijawab dihitung salah (PRD QUIZ-06).
+ * Aturan penilaian SKD (PRD bagian Aturan penilaian SKD).
  */
 class QuizGradingServiceTest extends TestCase
 {
     use RefreshDatabase;
 
     /**
-     * @param  list<bool|null>  $answers  true = benar, false = salah, null = tidak dijawab
+     * Buat percobaan dengan jawaban per subtes. TWK/TIU: true = benar, false = salah, null = kosong.
+     * TKP: angka = poin opsi yang dipilih (1–5), null = kosong.
+     *
+     * @param  array<string, list<bool|int|null>>  $answers
      */
-    private function attemptWith(array $answers, int $passingScore = 70): QuizAttempt
+    private function attemptWith(array $answers, ?Quiz $quiz = null): QuizAttempt
     {
-        $quiz = Quiz::factory()->create(['passing_score' => $passingScore, 'question_count' => count($answers)]);
-        $questions = Question::factory()->count(count($answers))->withOptions(4)->create(['section_id' => $quiz->section_id]);
+        $quiz ??= Quiz::factory()->create([
+            'twk_count' => count($answers[Skd::TWK] ?? []),
+            'tiu_count' => count($answers[Skd::TIU] ?? []),
+            'tkp_count' => count($answers[Skd::TKP] ?? []),
+        ]);
 
         $attempt = QuizAttempt::factory()->create([
             'quiz_id' => $quiz->id,
             'user_id' => User::factory()->create()->id,
             'status' => 'berlangsung',
             'score' => null,
+            'score_twk' => null,
+            'score_tiu' => null,
+            'score_tkp' => null,
+            'threshold_twk' => null,
+            'threshold_tiu' => null,
+            'threshold_tkp' => null,
             'is_passed' => null,
-            'question_order' => $questions->pluck('id')->all(),
+            'question_order' => [],
             'started_at' => now(),
             'submitted_at' => null,
         ]);
 
-        foreach ($questions as $i => $question) {
-            $option = match ($answers[$i]) {
-                true => $question->options()->where('is_correct', true)->value('id'),
-                false => $question->options()->where('is_correct', false)->value('id'),
-                null => null,
-            };
+        $order = [];
 
-            $attempt->answers()->create(['question_id' => $question->id, 'question_option_id' => $option]);
+        foreach ($answers as $category => $picks) {
+            foreach ($picks as $pick) {
+                // TKP: opsi indeks i berpoin 5 - i (lihat QuestionFactory::withOptions()).
+                $question = Question::factory()->category($category)->withOptions(correctIndex: 0)->create();
+                $optionId = match (true) {
+                    $pick === null => null,
+                    $category === Skd::TKP => $question->options()->where('points', $pick)->value('id'),
+                    $pick === true => $question->options()->where('is_correct', true)->value('id'),
+                    default => $question->options()->where('is_correct', false)->value('id'),
+                };
+
+                $attempt->answers()->create(['question_id' => $question->id, 'question_option_id' => $optionId]);
+                $order[] = $question->id;
+            }
         }
+
+        $attempt->update(['question_order' => $order]);
 
         return $attempt;
     }
 
-    public function test_score_is_correct_answers_over_total_questions(): void
+    private function grade(QuizAttempt $attempt): QuizAttempt
     {
-        $graded = app(QuizGradingService::class)->grade($this->attemptWith([true, true, true, false]));
+        return app(QuizGradingService::class)->grade($attempt);
+    }
+
+    public function test_twk_and_tiu_score_five_per_correct_answer_and_zero_for_wrong_or_blank(): void
+    {
+        $graded = $this->grade($this->attemptWith([
+            Skd::TWK => [true, true, false, null],
+            Skd::TIU => [true, false],
+        ]));
 
         $this->assertSame('selesai', $graded->status);
+        $this->assertSame(10, $graded->score_twk);
+        $this->assertSame(5, $graded->score_tiu);
+        $this->assertNull($graded->score_tkp);
+        $this->assertSame(15, $graded->score);
         $this->assertSame(3, $graded->correct_count);
-        $this->assertSame(4, $graded->total_questions);
-        $this->assertSame('75.00', $graded->score);
-        $this->assertTrue($graded->is_passed);
+        $this->assertSame(6, $graded->total_questions);
     }
 
-    public function test_unanswered_questions_count_as_wrong(): void
+    public function test_tkp_uses_option_points_as_is_and_blank_scores_zero(): void
     {
-        $graded = app(QuizGradingService::class)->grade($this->attemptWith([true, null, null]));
+        $graded = $this->grade($this->attemptWith([Skd::TKP => [5, 3, 1, null]]));
 
-        $this->assertSame('33.33', $graded->score);
+        $this->assertSame(9, $graded->score_tkp);
+        $this->assertSame(9, $graded->score);
+        $this->assertSame(1, $graded->correct_count, 'Hanya opsi berpoin 5 yang dihitung sebagai jawaban terbaik.');
+        $this->assertSame([5, 3, 1, 0], $graded->answers()->orderBy('id')->pluck('points')->all());
+    }
+
+    public function test_passing_requires_every_subtest_to_meet_its_threshold(): void
+    {
+        SkdThreshold::create(['year' => now()->year, 'twk' => 10, 'tiu' => 10, 'tkp' => 10]);
+
+        $passed = $this->grade($this->attemptWith([
+            Skd::TWK => [true, true],
+            Skd::TIU => [true, true],
+            Skd::TKP => [5, 5],
+        ]));
+
+        $this->assertTrue($passed->is_passed);
+        $this->assertSame([10, 10, 10], [$passed->threshold_twk, $passed->threshold_tiu, $passed->threshold_tkp]);
+        $this->assertTrue($passed->passesSubtest(Skd::TWK));
+        $this->assertSame(0, $passed->thresholdGapFor(Skd::TIU));
+    }
+
+    public function test_a_high_total_does_not_cover_a_subtest_below_its_threshold(): void
+    {
+        SkdThreshold::create(['year' => now()->year, 'twk' => 10, 'tiu' => 10, 'tkp' => 10]);
+
+        $graded = $this->grade($this->attemptWith([
+            Skd::TWK => [true, false],
+            Skd::TIU => [true, true, true, true],
+            Skd::TKP => [5, 5, 5, 5],
+        ]));
+
+        $this->assertSame(45, $graded->score);
         $this->assertFalse($graded->is_passed);
-        $this->assertSame(0, $graded->answers()->where('is_correct', true)->whereNull('question_option_id')->count());
+        $this->assertFalse($graded->passesSubtest(Skd::TWK));
+        $this->assertSame(-5, $graded->thresholdGapFor(Skd::TWK));
     }
 
-    public function test_passing_requires_a_score_at_or_above_the_passing_score(): void
+    public function test_default_thresholds_apply_until_the_admin_sets_one(): void
     {
-        $this->assertTrue(app(QuizGradingService::class)->grade($this->attemptWith([true, true, false, false], passingScore: 50))->is_passed);
-        $this->assertFalse(app(QuizGradingService::class)->grade($this->attemptWith([true, false, false, false], passingScore: 50))->is_passed);
+        $graded = $this->grade($this->attemptWith([
+            Skd::TWK => [true],
+            Skd::TIU => [true],
+            Skd::TKP => [5],
+        ]));
+
+        $this->assertSame(Skd::DEFAULT_THRESHOLDS[Skd::TWK], $graded->threshold_twk);
+        $this->assertSame(Skd::DEFAULT_THRESHOLDS[Skd::TKP], $graded->threshold_tkp);
+        $this->assertFalse($graded->is_passed);
+    }
+
+    public function test_changing_thresholds_later_does_not_change_graded_results(): void
+    {
+        $threshold = SkdThreshold::create(['year' => now()->year, 'twk' => 5, 'tiu' => 5, 'tkp' => 5]);
+        $graded = $this->grade($this->attemptWith([Skd::TWK => [true], Skd::TIU => [true], Skd::TKP => [5]]));
+
+        $threshold->update(['twk' => 100, 'tiu' => 100, 'tkp' => 100]);
+
+        $this->assertTrue($graded->fresh()->is_passed);
+        $this->assertSame(5, $graded->fresh()->threshold_twk);
+    }
+
+    public function test_mini_tryouts_are_not_judged_against_thresholds(): void
+    {
+        $quiz = Quiz::factory()->mini(Skd::TIU, 2)->create();
+        $graded = $this->grade($this->attemptWith([Skd::TIU => [true, true]], $quiz));
+
+        $this->assertSame(10, $graded->score_tiu);
+        $this->assertNull($graded->score_twk);
+        $this->assertNull($graded->is_passed);
+        $this->assertNull($graded->passesSubtest(Skd::TIU));
     }
 
     public function test_grading_is_idempotent(): void
     {
-        $attempt = $this->attemptWith([true, false]);
-        $first = app(QuizGradingService::class)->grade($attempt);
+        $attempt = $this->attemptWith([Skd::TWK => [true, false]]);
+        $first = $this->grade($attempt);
 
         $attempt->answers()->update(['question_option_id' => null]);
-        $second = app(QuizGradingService::class)->grade($attempt);
+        $second = $this->grade($attempt);
 
         $this->assertSame($first->score, $second->score);
         $this->assertTrue($first->submitted_at->equalTo($second->submitted_at));

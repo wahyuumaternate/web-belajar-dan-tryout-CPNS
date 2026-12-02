@@ -35,11 +35,11 @@ class LoginRequest extends FormRequest
     }
 
     /**
-     * Determine whether the "email" input holds a NIM (digits only) instead of an email address.
+     * Peserta masuk dengan email (NIK tidak dipakai untuk login karena disimpan terenkripsi).
      */
     public function loginIdentifierField(): string
     {
-        return ctype_digit((string) $this->string('email')) ? 'nim' : 'email';
+        return 'email';
     }
 
     /**
@@ -69,10 +69,8 @@ class LoginRequest extends FormRequest
 
         $user = User::where($this->loginIdentifierField(), $this->string('email')->toString())->firstOrFail();
 
-        if ($user->status === 'nonaktif') {
-            throw ValidationException::withMessages([
-                'email' => 'Akun Anda dinonaktifkan. Hubungi admin prodi untuk informasi lebih lanjut.',
-            ]);
+        if ($message = $user->loginBlockedMessage()) {
+            throw ValidationException::withMessages(['email' => $message]);
         }
 
         return $user;

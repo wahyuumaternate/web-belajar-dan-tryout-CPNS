@@ -76,7 +76,7 @@
                             </span>
                         </a>
                     @empty
-                        <p class="text-sm text-slate-400">Belum ada kontak admin prodi.</p>
+                        <p class="text-sm text-slate-400">Belum ada kontak admin.</p>
                     @endforelse
                 </div>
             </div>

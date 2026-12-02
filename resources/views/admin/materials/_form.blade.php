@@ -1,14 +1,16 @@
 @php
     $fieldClass = 'block w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-navy-500/20 focus:border-navy-500';
-    $isEdit = isset($material);
+    $isEdit = $material->exists;
     $currentType = old('type', $material->type ?? 'artikel');
-    $currentSection = (int) old('section_id', $material->section_id ?? ($defaultSectionId ?? 0));
     $currentVideoSource = old('video_source', ($isEdit && $material->isUploadedVideo()) ? 'file' : 'url');
     $fileTypes = collect(\App\Models\LearningMaterial::FILE_TYPES)->map(fn ($rules) => ['accept' => $rules['accept'], 'hint' => $rules['hint']]);
     $existingFile = $isEdit && $material->hasFile() ? ['type' => $material->type, 'name' => $material->file_name] : null;
 @endphp
 
 <div x-data="{
+    category: @js(old('category', $material->category)),
+    subcategories: @js(\App\Support\Skd::SUBCATEGORIES),
+    subcategory: @js(old('subcategory', $material->subcategory)),
     type: @js($currentType),
     videoSource: @js($currentVideoSource),
     fileTypes: @js($fileTypes),
@@ -17,20 +19,28 @@
     get fileAccept() { return this.fileTypes[this.type]?.accept ?? '' },
     get fileHint() { return this.fileTypes[this.type]?.hint ?? '' },
 }">
-    <div class="grid sm:grid-cols-[1fr_9rem] gap-4 mb-5">
+    <div class="grid sm:grid-cols-[1fr_1fr_9rem] gap-4 mb-5">
         <div>
-            <label for="section_id" class="block text-sm font-semibold text-slate-700 mb-1.5">Section <span class="text-danger-600">*</span></label>
-            <select id="section_id" name="section_id" required class="{{ $fieldClass }}">
-                <option value="">Pilih section</option>
-                @foreach ($sections as $section)
-                    <option value="{{ $section->id }}" @selected($currentSection === $section->id)>{{ $section->label() }}{{ $section->status !== 'dipublikasikan' ? ' ('.$section->statusLabel().')' : '' }}</option>
+            <label for="category" class="block text-sm font-semibold text-slate-700 mb-1.5">Subtes <span class="text-danger-600">*</span></label>
+            <select id="category" name="category" x-model="category" @change="subcategory = Object.keys(subcategories[category])[0]" required class="{{ $fieldClass }}">
+                @foreach (\App\Support\Skd::CATEGORIES as $value => $label)
+                    <option value="{{ $value }}">{{ $label }}</option>
                 @endforeach
             </select>
-            <x-input-error :messages="$errors->get('section_id')" class="mt-1.5" />
+            <x-input-error :messages="$errors->get('category')" class="mt-1.5" />
+        </div>
+        <div>
+            <label for="subcategory" class="block text-sm font-semibold text-slate-700 mb-1.5">Subkategori <span class="text-danger-600">*</span></label>
+            <select id="subcategory" name="subcategory" x-model="subcategory" required class="{{ $fieldClass }}">
+                <template x-for="(label, key) in subcategories[category]" :key="key">
+                    <option :value="key" x-text="label" :selected="key === subcategory"></option>
+                </template>
+            </select>
+            <x-input-error :messages="$errors->get('subcategory')" class="mt-1.5" />
         </div>
         <div>
             <label for="sort_order" class="block text-sm font-semibold text-slate-700 mb-1.5">Urutan <span class="text-danger-600">*</span></label>
-            <input id="sort_order" type="number" min="0" max="9999" name="sort_order" value="{{ old('sort_order', $material->sort_order ?? ($defaultSortOrder ?? 1)) }}" required class="{{ $fieldClass }}">
+            <input id="sort_order" type="number" min="0" max="9999" name="sort_order" value="{{ old('sort_order', $material->sort_order ?? 1) }}" required class="{{ $fieldClass }}">
             <x-input-error :messages="$errors->get('sort_order')" class="mt-1.5" />
         </div>
     </div>
@@ -111,7 +121,7 @@
                 <option value="{{ $value }}" @selected(old('status', $material->status ?? 'draft') === $value)>{{ $label }}</option>
             @endforeach
         </select>
-        <p class="mt-1.5 text-xs text-slate-400">Materi Diarsipkan tidak dihitung dalam progres dan bukan syarat kuis.</p>
+        <p class="mt-1.5 text-xs text-slate-400">Hanya materi Dipublikasikan yang tampil ke peserta.</p>
         <x-input-error :messages="$errors->get('status')" class="mt-1.5" />
     </div>
 </div>

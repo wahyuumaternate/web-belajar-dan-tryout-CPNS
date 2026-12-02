@@ -17,7 +17,7 @@ class FaqControllerTest extends TestCase
         $this->seed(RoleSeeder::class);
 
         $admin = User::factory()->create();
-        $admin->assignRole('admin');
+        $admin->assignRole('super-admin');
 
         return $admin;
     }
@@ -83,7 +83,7 @@ class FaqControllerTest extends TestCase
     {
         $this->seed(RoleSeeder::class);
         $peserta = User::factory()->create();
-        $peserta->assignRole('mahasiswa');
+        $peserta->assignRole('peserta');
 
         $response = $this->actingAs($peserta)->post(route('admin.faqs.store'), [
             'question' => 'Pertanyaan',

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\HasObfuscatedRouteKey;
+use App\Support\Skd;
 use Database\Factories\QuestionFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -12,7 +13,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * Soal pilihan ganda satu jawaban di bank soal sebuah section (PRD BANK-01).
+ * Soal pilihan ganda lima opsi di bank soal SKD (PRD BANK-01 s.d. BANK-04).
+ * TWK & TIU memiliki satu kunci; setiap opsi TKP berpoin 1–5.
  */
 class Question extends Model
 {
@@ -31,15 +33,11 @@ class Question extends Model
         'diarsipkan' => 'Diarsipkan',
     ];
 
-    public const MIN_OPTIONS = 2;
-
-    public const MAX_OPTIONS = 5;
-
-    /** Batas ukuran gambar soal dalam kilobyte (PRD §10.1: 2 MB). */
+    /** Batas ukuran gambar soal dalam kilobyte (2 MB). */
     public const MAX_IMAGE_KB = 2048;
 
     protected $fillable = [
-        'section_id', 'question_text', 'image_path', 'explanation', 'topic', 'difficulty', 'status', 'created_by',
+        'category', 'subcategory', 'question_text', 'image_path', 'explanation', 'difficulty', 'status', 'created_by',
     ];
 
     /**
@@ -49,14 +47,6 @@ class Question extends Model
     public function scopeReady(Builder $query): Builder
     {
         return $query->where('status', 'siap');
-    }
-
-    /**
-     * @return BelongsTo<Section, $this>
-     */
-    public function section(): BelongsTo
-    {
-        return $this->belongsTo(Section::class);
     }
 
     /**
@@ -84,12 +74,43 @@ class Question extends Model
     }
 
     /**
-     * Soal terkunci setelah muncul di percobaan kuis mana pun (PRD BANK-05): mengubah isi atau kuncinya
-     * akan merusak hasil dan pembahasan yang sudah tersimpan, sehingga hanya boleh diarsipkan.
+     * Soal terkunci setelah muncul di percobaan tryout mana pun: mengubah isi, kunci, atau poinnya akan merusak
+     * hasil dan pembahasan yang sudah tersimpan, sehingga hanya boleh diarsipkan.
      */
     public function isLocked(): bool
     {
         return $this->attemptAnswers()->exists();
+    }
+
+    public function usesOptionPoints(): bool
+    {
+        return Skd::usesOptionPoints($this->category);
+    }
+
+    /**
+     * Nilai yang diperoleh bila opsi ini dipilih: poin opsi untuk TKP, 5 untuk jawaban benar TWK/TIU.
+     */
+    public function pointsFor(?QuestionOption $option): int
+    {
+        if ($option === null) {
+            return 0;
+        }
+
+        if ($this->usesOptionPoints()) {
+            return (int) $option->points;
+        }
+
+        return $option->is_correct ? Skd::CORRECT_POINTS : 0;
+    }
+
+    public function categoryLabel(): string
+    {
+        return Skd::categoryLabel($this->category);
+    }
+
+    public function subcategoryLabel(): string
+    {
+        return Skd::subcategoryLabel($this->category, $this->subcategory);
     }
 
     public function difficultyLabel(): string

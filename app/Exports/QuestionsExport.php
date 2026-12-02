@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use App\Models\Question;
+use App\Support\Skd;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
@@ -17,20 +18,22 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 class QuestionsExport implements FromCollection, ShouldAutoSize, WithHeadings, WithMapping, WithStyles
 {
     public const HEADINGS = [
-        'Section', 'Pertanyaan', 'Pembahasan', 'Topik', 'Kesulitan', 'Status',
-        'Pilihan A', 'Pilihan B', 'Pilihan C', 'Pilihan D', 'Pilihan E', 'Jawaban Benar (A-E)',
+        'Subtes', 'Subkategori', 'Pertanyaan', 'Pembahasan', 'Kesulitan', 'Status',
+        'Pilihan A', 'Pilihan B', 'Pilihan C', 'Pilihan D', 'Pilihan E', 'Jawaban Benar (TWK/TIU)',
+        'Poin A', 'Poin B', 'Poin C', 'Poin D', 'Poin E',
     ];
 
     /**
-     * @param  list<int>  $sectionIds  section yang boleh diekspor pengguna (mata kuliah yang ia kelola)
+     * @param  string|null  $category  hanya satu subtes; null = semua
      */
-    public function __construct(private array $sectionIds) {}
+    public function __construct(private ?string $category = null) {}
 
     public function collection(): Collection
     {
-        return Question::with(['section:id,title', 'options'])
-            ->whereIn('section_id', $this->sectionIds)
-            ->orderBy('section_id')
+        return Question::with('options')
+            ->when($this->category, fn ($query, $category) => $query->where('category', $category))
+            ->orderBy('category')
+            ->orderBy('subcategory')
             ->orderBy('id')
             ->get();
     }
@@ -48,27 +51,31 @@ class QuestionsExport implements FromCollection, ShouldAutoSize, WithHeadings, W
     {
         $letters = ['A', 'B', 'C', 'D', 'E'];
         $options = $question->options->values();
+        $usesPoints = $question->usesOptionPoints();
         $correctLetter = '';
-        $cells = [];
+        $texts = [];
+        $points = [];
 
-        foreach (range(0, 4) as $i) {
+        foreach (range(0, Skd::OPTION_COUNT - 1) as $i) {
             $option = $options->get($i);
-            $cells[] = $option?->option_text ?? '';
+            $texts[] = $option?->option_text ?? '';
+            $points[] = $usesPoints ? ($option?->points ?? '') : '';
 
-            if ($option?->is_correct) {
+            if (! $usesPoints && $option?->is_correct) {
                 $correctLetter = $letters[$i];
             }
         }
 
         return [
-            $question->section->title ?? '',
+            Skd::categoryLabel($question->category),
+            $question->subcategoryLabel(),
             $question->question_text,
             $question->explanation,
-            $question->topic,
             $question->difficulty,
             $question->status,
-            ...$cells,
+            ...$texts,
             $correctLetter,
+            ...$points,
         ];
     }
 

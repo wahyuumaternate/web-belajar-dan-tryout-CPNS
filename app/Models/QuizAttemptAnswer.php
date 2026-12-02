@@ -10,7 +10,7 @@ class QuizAttemptAnswer extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'quiz_attempt_id', 'question_id', 'question_option_id', 'is_correct', 'is_flagged', 'answered_at',
+        'quiz_attempt_id', 'question_id', 'question_option_id', 'is_correct', 'points', 'is_flagged', 'answered_at',
         'answer_seq', 'flag_seq',
     ];
 
@@ -18,6 +18,7 @@ class QuizAttemptAnswer extends Model
     {
         return [
             'is_correct' => 'boolean',
+            'points' => 'integer',
             'is_flagged' => 'boolean',
             'answered_at' => 'datetime',
             'answer_seq' => 'integer',

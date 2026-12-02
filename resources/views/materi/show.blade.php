@@ -1,26 +1,20 @@
-<x-layouts.dashboard :active="auth()->user()->can('kelola-materi') && ! auth()->user()->isMahasiswa() ? 'materi-admin' : 'belajar'" :title="$material->title">
+<x-layouts.dashboard :active="auth()->user()->isSuperAdmin() ? 'materi-admin' : 'materi'" :title="$material->title">
 
-    @php $isMahasiswa = auth()->user()->isMahasiswa(); @endphp
+    @php $isPeserta = auth()->user()->isPeserta(); @endphp
 
     @unless ($material->isPublished())
-        <div class="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-700">Pratinjau: materi ini berstatus {{ $material->statusLabel() }} sehingga mahasiswa belum bisa melihatnya.</div>
+        <div class="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-700">Pratinjau: materi ini berstatus {{ $material->statusLabel() }} sehingga peserta belum bisa melihatnya.</div>
     @endunless
 
-    <nav class="mb-4 flex flex-wrap items-center gap-1.5 text-sm text-slate-500" aria-label="Breadcrumb">
-        <a href="{{ route('belajar.index') }}" class="transition hover:text-navy-700">Mata kuliah</a>
-        @if ($material->section->course)
-            <svg class="h-3.5 w-3.5 shrink-0 text-slate-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7" /></svg>
-            <a href="{{ route('belajar.course', $material->section->course) }}" class="transition hover:text-navy-700">{{ $material->section->course->name }}</a>
-        @endif
-        <svg class="h-3.5 w-3.5 shrink-0 text-slate-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7" /></svg>
-        <a href="{{ route('belajar.show', $material->section) }}" class="transition hover:text-navy-700">{{ $material->section->title }}</a>
-        <svg class="h-3.5 w-3.5 shrink-0 text-slate-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7" /></svg>
-        <span class="font-medium text-slate-700" aria-current="page">{{ $material->title }}</span>
-    </nav>
+    <x-dashboard.breadcrumb :items="[
+        'Materi belajar' => route('materi.index'),
+        $material->categoryLabel() => route('materi.index', ['subtes' => $material->category]),
+        $material->title => null,
+    ]" />
 
     <article class="rounded-2xl max-w-4xl bg-white border border-slate-200 p-6 lg:p-8">
         <div class="flex flex-wrap items-center gap-2 text-xs">
-            <span class="rounded-full bg-navy-50 px-2.5 py-0.5 font-semibold text-navy-700">Section {{ $material->section->sort_order }}</span>
+            <span class="rounded-full bg-navy-50 px-2.5 py-0.5 font-semibold text-navy-700">{{ $material->categoryLabel() }} · {{ $material->subcategoryLabel() }}</span>
             <span class="rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-600">{{ $material->typeLabel() }}</span>
             @if ($position)
                 <span class="text-slate-400">Materi {{ $position }} dari {{ $total }}</span>
@@ -107,7 +101,7 @@
             @endswitch
         </div>
 
-        @if ($isMahasiswa && $material->isPublished())
+        @if ($isPeserta && $material->isPublished())
             <div class="mt-8 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-6">
                 @if ($completed)
                     <form method="POST" action="{{ route('materi.batal-selesai', $material) }}">
@@ -125,9 +119,6 @@
                     </form>
                 @endif
 
-                @if (! $next && $progress?->isQuizUnlocked() && ! $progress->hasPassedQuiz)
-                    <a href="{{ route('kuis.show', $material->section) }}" class="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-bold text-white hover:opacity-90 transition">Kuis section sudah terbuka &rarr;</a>
-                @endif
             </div>
         @endif
 
@@ -135,7 +126,7 @@
             @if ($previous)
                 <a href="{{ route('materi.show', $previous) }}" class="font-semibold text-navy-700 hover:underline">&larr; {{ \Illuminate\Support\Str::limit($previous->title, 40) }}</a>
             @else
-                <a href="{{ route('belajar.show', $material->section) }}" class="font-semibold text-slate-500 hover:underline">&larr; Kembali ke section</a>
+                <a href="{{ route('materi.index', ['subtes' => $material->category]) }}" class="font-semibold text-slate-500 hover:underline">&larr; Kembali ke materi {{ $material->categoryLabel() }}</a>
             @endif
 
             @if ($next)

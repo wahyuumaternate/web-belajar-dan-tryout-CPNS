@@ -7,13 +7,13 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title>{{ $title }} - {{ config('app.name', 'LMS Prodi Informatika') }}</title>
+        <title>{{ $title }} - {{ config('app.name', 'Tongkrongan IT') }}</title>
         <meta name="robots" content="noindex, nofollow">
 
         <!-- Favicon -->
-        <link rel="icon" type="image/png" href="{{ asset('Logo_Universitas_Khairun.png') }}">
-        <link rel="shortcut icon" type="image/png" href="{{ asset('Logo_Universitas_Khairun.png') }}">
-        <link rel="apple-touch-icon" href="{{ asset('Logo_Universitas_Khairun.png') }}">
+        <link rel="icon" type="image/svg+xml" href="{{ asset('tongkrongan-it.svg') }}">
+        <link rel="shortcut icon" type="image/svg+xml" href="{{ asset('tongkrongan-it.svg') }}">
+        <link rel="apple-touch-icon" href="{{ asset('tongkrongan-it.svg') }}">
 
         <script>document.documentElement.classList.add('js');</script>
 
@@ -43,8 +43,8 @@
                 </main>
 
                 <footer class="shrink-0 px-4 lg:px-8 pb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-xs text-slate-500">
-                    <p>&copy; {{ now()->year }} Program Studi Informatika</p>
-                    <p>LMS PRODI INFORMATIKA &middot; Learning Management System</p>
+                    <p>&copy; {{ now()->year }} Tongkrongan IT</p>
+                    <p>Belajar &amp; Tryout SKD CPNS · Gratis</p>
                 </footer>
             </div>
         </div>

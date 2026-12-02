@@ -10,7 +10,8 @@ return new class extends Migration
     {
         Schema::create('learning_materials', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('section_id')->constrained()->cascadeOnDelete();
+            $table->string('category', 3); // twk, tiu, tkp
+            $table->string('subcategory', 40);
             $table->string('title');
             $table->string('slug')->unique();
             $table->string('type'); // artikel, dokumen, video, tautan
@@ -25,7 +26,7 @@ return new class extends Migration
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
 
-            $table->index(['section_id', 'status', 'sort_order']);
+            $table->index(['category', 'subcategory', 'status', 'sort_order']);
         });
 
         Schema::create('learning_material_user', function (Blueprint $table) {

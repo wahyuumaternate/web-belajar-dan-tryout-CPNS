@@ -1,45 +1,82 @@
 <x-layouts.dashboard active="dashboard" title="Dashboard">
 
-    <x-dashboard.greeting subtitle="Kelola pengguna, konten pembelajaran, dan pantau aktivitas belajar prodi.">
+    <x-dashboard.greeting subtitle="Pantau peserta, kelola bank soal dan tryout, serta tinjau capaian ambang batas.">
         <x-slot:actions>
-            <a href="{{ route('admin.reports.mahasiswa') }}" class="inline-flex items-center justify-center rounded-lg bg-white text-navy-800 hover:bg-navy-50 px-4 py-2.5 text-xs font-bold transition">Ekspor Excel</a>
-            <a href="{{ route('admin.reports.mahasiswa.pdf') }}" class="inline-flex items-center justify-center rounded-lg bg-white/10 text-white ring-1 ring-white/20 hover:bg-white/20 px-4 py-2.5 text-xs font-bold transition">Ekspor PDF</a>
+            <a href="{{ route('admin.questions.create') }}" class="rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-navy-800 transition hover:bg-sky-50">Tambah soal</a>
+            <a href="{{ route('admin.quizzes.create') }}" class="rounded-lg bg-white/10 px-4 py-2.5 text-sm font-bold text-white ring-1 ring-white/20 transition hover:bg-white/20">Buat tryout</a>
         </x-slot:actions>
     </x-dashboard.greeting>
 
-    <x-dashboard.banner :title="$contentStats['quizzes_published'].' kuis section sedang aktif.'" badge="Admin" tone="info">
-        {{ $mahasiswaBaruBulanIni }} mahasiswa baru mendaftar bulan ini; {{ $percobaanMingguIni }} kuis dikirim minggu ini.
-    </x-dashboard.banner>
-
-    <x-learning.quiz-warnings :quizzes="$unpublishableQuizzes" />
-
     <div class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <x-dashboard.stat label="Mahasiswa" :value="$totalMahasiswa" :caption="$mahasiswaAktif.' akun aktif'" />
-        <x-dashboard.stat label="Pengguna staf" :value="$totalStaf" caption="Dosen, admin, kaprodi" />
-        <x-dashboard.stat label="Section" :value="$contentStats['sections']" :caption="$contentStats['sections_published'].' dipublikasikan · '.$contentStats['materials_published'].' materi'" />
-        <x-dashboard.stat label="Bank soal" :value="$contentStats['questions']" :caption="$contentStats['questions_ready'].' soal siap'" />
+        <x-dashboard.stat label="Peserta aktif" :value="$summary['registered']" :caption="$summary['pending'].' menunggu persetujuan'" />
+        <x-dashboard.stat label="Aktif minggu ini" :value="$summary['weekly_active']" caption="Menyelesaikan ≥ 1 tryout dalam 7 hari" />
+        <x-dashboard.stat label="Tryout selesai" :value="$summary['finished_attempts']" :caption="$summary['official_attempts'].' percobaan resmi'" />
+        <x-dashboard.stat label="Lolos ambang batas" :value="$summary['passed_percent'] !== null ? $summary['passed_percent'].'%' : '—'" caption="Dari nilai resmi terakhir tiap peserta" />
     </div>
 
-    <div class="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div class="space-y-6 min-w-0">
-            <x-dashboard.activity-chart :data="$activity" />
+    <div class="mt-6 grid gap-6 xl:grid-cols-3">
+        <x-dashboard.card title="Bank soal siap pakai" :link="route('admin.questions.index')">
+            <ul class="space-y-3">
+                @foreach ($categories as $category => $label)
+                    @php
+                        $ready = (int) ($questionCounts[$category] ?? 0);
+                        $need = \App\Support\Skd::STANDARD_COMPOSITION[$category];
+                    @endphp
+                    <li class="flex items-center justify-between text-sm">
+                        <span class="font-medium text-slate-700">{{ $label }}</span>
+                        <span class="tabular-nums {{ $ready < $need ? 'text-danger-600' : 'text-slate-900' }}"><strong>{{ $ready }}</strong> soal <span class="text-xs text-slate-400">(1 tryout baku butuh {{ $need }})</span></span>
+                    </li>
+                @endforeach
+            </ul>
+            <p class="mt-4 text-xs text-slate-500">{{ $publishedQuizzes }} tryout dipublikasikan · {{ $materialCount }} materi dipublikasikan</p>
+        </x-dashboard.card>
 
-            <x-dashboard.card title="Rekap kuis per section" :link="route('admin.courses.index')" link-label="Mata kuliah">
-                <x-learning.section-recap-table :recap="$sectionRecap" link-to-monitoring />
-            </x-dashboard.card>
-        </div>
+        <x-dashboard.card title="Ambang batas berlaku" :link="route('admin.thresholds.index')" link-label="Atur">
+            <ul class="space-y-2 text-sm">
+                @foreach ($categories as $category => $label)
+                    <li class="flex justify-between"><span class="text-slate-600">{{ $label }}</span><strong class="tabular-nums text-slate-900">{{ $thresholds[$category] }}</strong></li>
+                @endforeach
+            </ul>
+        </x-dashboard.card>
 
-        <x-dashboard.card title="Mahasiswa terbaru" :link="route('admin.mahasiswa.index')">
-            @forelse ($recentMahasiswa as $mahasiswa)
-                <div class="flex items-center gap-3 {{ $loop->first ? '' : 'mt-4 pt-4 border-t border-slate-100' }}">
-                    <span class="flex items-center justify-center w-9 h-9 shrink-0 rounded-full bg-navy-50 text-xs font-semibold text-navy-700 border border-slate-200">{{ strtoupper(substr($mahasiswa->name, 0, 1)) }}</span>
-                    <div class="min-w-0">
-                        <a href="{{ route('admin.monitoring.student', $mahasiswa) }}" class="block truncate text-sm font-semibold text-slate-900 hover:text-navy-700">{{ $mahasiswa->name }}</a>
-                        <p class="truncate text-xs text-slate-500">{{ $mahasiswa->nim ?? $mahasiswa->email }} · {{ $mahasiswa->created_at?->locale('id')->diffForHumans() }}</p>
-                    </div>
+        <x-dashboard.card title="Menunggu persetujuan" :link="route('admin.users.index', ['status' => 'menunggu'])">
+            @forelse ($pendingUsers as $pending)
+                <div class="flex items-center justify-between gap-3 border-b border-slate-100 py-2.5 last:border-0">
+                    <span class="min-w-0">
+                        <span class="block truncate text-sm font-semibold text-slate-900">{{ $pending->name }}</span>
+                        <span class="block truncate text-xs text-slate-500">{{ $pending->email }}</span>
+                    </span>
+                    <form method="POST" action="{{ route('admin.users.approve', $pending) }}">
+                        @csrf
+                        <button type="submit" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700">Setujui</button>
+                    </form>
                 </div>
             @empty
-                <p class="text-sm text-slate-500">Belum ada mahasiswa terdaftar.</p>
+                <p class="text-sm text-slate-500">Tidak ada pendaftar baru.</p>
+            @endforelse
+        </x-dashboard.card>
+    </div>
+
+    <div class="mt-6 grid gap-6 lg:grid-cols-2">
+        <x-dashboard.card title="Sebaran per instansi incaran" :link="route('admin.reports.index')" link-label="Laporan">
+            @forelse ($perAgency as $row)
+                <div class="flex items-center justify-between gap-3 border-b border-slate-100 py-2.5 text-sm last:border-0">
+                    <span class="truncate text-slate-700">{{ $row['agency']->name }}</span>
+                    <span class="shrink-0 tabular-nums text-slate-500"><strong class="text-slate-900">{{ $row['followers'] }}</strong> peserta · {{ $row['passed'] }} lolos</span>
+                </div>
+            @empty
+                <p class="text-sm text-slate-500">Belum ada instansi.</p>
+            @endforelse
+        </x-dashboard.card>
+
+        <x-dashboard.card title="Sebaran per provinsi" :link="route('admin.reports.index')" link-label="Laporan">
+            @forelse ($perProvince as $row)
+                <div class="flex items-center justify-between gap-3 border-b border-slate-100 py-2.5 text-sm last:border-0">
+                    <span class="text-slate-700">{{ $row['province'] }}</span>
+                    <strong class="tabular-nums text-slate-900">{{ $row['total'] }}</strong>
+                </div>
+            @empty
+                <p class="text-sm text-slate-500">Belum ada peserta aktif.</p>
             @endforelse
         </x-dashboard.card>
     </div>

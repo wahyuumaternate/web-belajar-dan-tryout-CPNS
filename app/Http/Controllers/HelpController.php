@@ -8,7 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
- * FAQ dan kontak admin prodi (PRD §8.7).
+ * FAQ dan kontak CS (PRD KONTEN-02).
  */
 class HelpController extends Controller
 {

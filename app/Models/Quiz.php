@@ -3,15 +3,18 @@
 namespace App\Models;
 
 use App\Models\Concerns\Auditable;
+use App\Support\Skd;
 use Database\Factories\QuizFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
- * Kuis akhir section (PRD QUIZ-01). Setiap section memiliki tepat satu kuis.
+ * Tryout CAT (PRD TRY-01 s.d. TRY-04): tryout SKD penuh atau tryout mini per subtes.
+ * Nama kelas "Quiz" dipertahankan dari mesin ujian lama; di antarmuka selalu disebut "Tryout".
  */
 class Quiz extends Model
 {
@@ -24,30 +27,44 @@ class Quiz extends Model
         'nonaktif' => 'Nonaktif',
     ];
 
-    public const DEFAULT_PASSING_SCORE = 70;
+    public const TYPES = [
+        'skd' => 'SKD Lengkap',
+        'mini' => 'Mini per Subtes',
+    ];
+
+    public const QUESTION_MODES = [
+        'acak' => 'Diacak per peserta dari bank soal',
+        'tetap' => 'Soal tetap',
+    ];
 
     protected $fillable = [
-        'section_id', 'title', 'description', 'question_count', 'duration_minutes', 'passing_score',
-        'max_attempts', 'show_discussion', 'status', 'created_by',
+        'title', 'slug', 'description', 'type', 'twk_count', 'tiu_count', 'tkp_count', 'question_mode',
+        'duration_minutes', 'show_discussion', 'status', 'created_by',
     ];
 
     protected function casts(): array
     {
         return [
-            'question_count' => 'integer',
+            'twk_count' => 'integer',
+            'tiu_count' => 'integer',
+            'tkp_count' => 'integer',
             'duration_minutes' => 'integer',
-            'passing_score' => 'integer',
-            'max_attempts' => 'integer',
             'show_discussion' => 'boolean',
         ];
     }
 
-    /**
-     * @return BelongsTo<Section, $this>
-     */
-    public function section(): BelongsTo
+    public function getRouteKeyName(): string
     {
-        return $this->belongsTo(Section::class);
+        return 'slug';
+    }
+
+    /**
+     * @param  Builder<Quiz>  $query
+     * @return Builder<Quiz>
+     */
+    public function scopePublished(Builder $query): Builder
+    {
+        return $query->where('status', 'dipublikasikan');
     }
 
     /**
@@ -58,14 +75,62 @@ class Quiz extends Model
         return $this->hasMany(QuizAttempt::class);
     }
 
+    /**
+     * Soal tetap (mode "tetap").
+     *
+     * @return BelongsToMany<Question, $this>
+     */
+    public function questions(): BelongsToMany
+    {
+        return $this->belongsToMany(Question::class, 'quiz_question')->withPivot('sort_order')->orderByPivot('sort_order');
+    }
+
     public function isPublished(): bool
     {
         return $this->status === 'dipublikasikan';
     }
 
-    public function hasUnlimitedAttempts(): bool
+    public function usesFixedQuestions(): bool
     {
-        return $this->max_attempts === null;
+        return $this->question_mode === 'tetap';
+    }
+
+    /**
+     * Komposisi soal per subtes yang jumlahnya lebih dari nol.
+     *
+     * @return array<string, int>
+     */
+    public function composition(): array
+    {
+        return array_filter([
+            Skd::TWK => $this->twk_count,
+            Skd::TIU => $this->tiu_count,
+            Skd::TKP => $this->tkp_count,
+        ]);
+    }
+
+    public function questionCount(): int
+    {
+        return array_sum($this->composition());
+    }
+
+    public function maxScore(): int
+    {
+        $total = 0;
+
+        foreach ($this->composition() as $category => $count) {
+            $total += Skd::maxScore($category, $count);
+        }
+
+        return $total;
+    }
+
+    /**
+     * Tryout yang memuat ketiga subtes: hanya tryout ini yang menilai lolos/tidak ambang batas SKD.
+     */
+    public function coversAllSubtests(): bool
+    {
+        return count($this->composition()) === count(Skd::CATEGORIES);
     }
 
     public function statusLabel(): string
@@ -73,37 +138,22 @@ class Quiz extends Model
         return self::STATUSES[$this->status] ?? $this->status;
     }
 
-    /**
-     * Sisa jatah percobaan untuk satu mahasiswa; null bila tanpa batas.
-     */
-    public function remainingAttemptsFor(User $user): ?int
+    public function typeLabel(): string
     {
-        if ($this->hasUnlimitedAttempts()) {
-            return null;
-        }
-
-        $used = $this->attempts()->where('user_id', $user->id)->where('status', 'selesai')->count();
-
-        return max(0, $this->max_attempts - $used);
+        return self::TYPES[$this->type] ?? $this->type;
     }
 
     /**
-     * Kunci & pembahasan baru tampil bagi mahasiswa setelah ia lulus kuis ini atau jatah percobaannya habis,
-     * agar percobaan "tumbal" (kirim kosong lalu baca kunci) tidak bisa dipakai untuk lulus (ATURAN-KUIS.md §7).
+     * Kunci & pembahasan tampil bagi peserta setelah ia menyelesaikan percobaan resmi (PRD HASIL-02).
      */
     public function revealsKeyTo(User $user): bool
     {
-        if (! $this->show_discussion) {
-            return false;
-        }
-
-        $hasPassed = $this->attempts()->where('user_id', $user->id)->finished()->where('is_passed', true)->exists();
-
-        return $hasPassed || $this->remainingAttemptsFor($user) === 0;
+        return $this->show_discussion
+            && $this->attempts()->where('user_id', $user->id)->finished()->exists();
     }
 
     /**
-     * Waktu paling awal mahasiswa boleh memulai percobaan berikutnya; null bila sudah boleh (ATURAN-KUIS.md §4).
+     * Waktu paling awal peserta boleh memulai percobaan berikutnya; null bila sudah boleh.
      */
     public function retryAvailableAtFor(User $user): ?Carbon
     {

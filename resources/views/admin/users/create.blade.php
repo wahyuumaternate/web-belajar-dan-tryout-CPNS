@@ -1,7 +1,7 @@
-<x-layouts.dashboard :active="$defaultRole === 'mahasiswa' ? 'mahasiswa' : 'pengguna'" :title="$defaultRole === 'mahasiswa' ? 'Tambah Mahasiswa' : 'Tambah Pengguna'">
+<x-layouts.dashboard active="pengguna" title="Tambah Pengguna">
 
-    <x-dashboard.breadcrumb :items="[($defaultRole === 'mahasiswa' ? 'Mahasiswa' : 'Pengguna staf') => ($defaultRole === 'mahasiswa' ? route('admin.mahasiswa.index') : route('admin.users.index')), 'Tambah' => null]" />
-    <x-dashboard.page-heading :title="$defaultRole === 'mahasiswa' ? 'Tambah Mahasiswa' : 'Tambah Pengguna'" subtitle="Buat akun baru dan tentukan role-nya." />
+    <x-dashboard.breadcrumb :items="['Pengguna' => route('admin.users.index'), 'Tambah' => null]" />
+    <x-dashboard.page-heading title="Tambah Pengguna" subtitle="Buat akun peserta atau super admin secara langsung, tanpa menunggu pendaftaran." />
 
     <form method="POST" action="{{ route('admin.users.store') }}" class="max-w-3xl">
         @csrf

@@ -1,0 +1,107 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Agency;
+use App\Models\Quiz;
+use App\Models\QuizAttempt;
+use App\Models\User;
+use App\Services\SkdResultService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * Instansi incaran dan leaderboard (PRD AUTH-03, HASIL-04, INSTANSI-02, INSTANSI-03).
+ */
+class LeaderboardAndAgencyTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_peserta_can_target_at_most_three_agencies_and_change_them_anytime(): void
+    {
+        $peserta = User::factory()->peserta()->create();
+        $agencies = Agency::factory()->count(4)->create();
+
+        foreach ($agencies->take(3) as $agency) {
+            $this->actingAs($peserta)->post(route('instansi.toggle', $agency))->assertSessionHas('status');
+        }
+
+        $this->actingAs($peserta)->post(route('instansi.toggle', $agencies[3]))->assertSessionHas('error');
+        $this->assertSame(3, $peserta->targetAgencies()->count());
+
+        $this->actingAs($peserta)->post(route('instansi.toggle', $agencies[0]));
+        $this->assertSame(2, $peserta->targetAgencies()->count());
+
+        $this->actingAs($peserta)->put(route('instansi.targets'), ['agencies' => $agencies->pluck('id')->all()])
+            ->assertSessionHasErrors('agencies');
+        $this->actingAs($peserta)->put(route('instansi.targets'), ['agencies' => [$agencies[3]->id]])
+            ->assertSessionHasNoErrors();
+        $this->assertSame([$agencies[3]->id], $peserta->targetAgencies()->pluck('agencies.id')->all());
+    }
+
+    public function test_agency_list_shows_only_name_quota_applicants_and_submitted(): void
+    {
+        $peserta = User::factory()->peserta()->create();
+        Agency::factory()->create(['name' => 'Kementerian Uji', 'quota' => 1250, 'applicant_count' => 34567, 'submitted_count' => 29876]);
+
+        $this->actingAs($peserta)->get(route('instansi.index'))
+            ->assertOk()
+            ->assertSeeInOrder(['Nama Instansi', 'Jumlah Kuota', 'Jumlah Pelamar', 'Sudah Submit'])
+            ->assertSeeInOrder(['Kementerian Uji', '1.250', '34.567', '29.876']);
+    }
+
+    public function test_hidden_agencies_are_not_listed_or_targetable(): void
+    {
+        $peserta = User::factory()->peserta()->create();
+        $hidden = Agency::factory()->create(['name' => 'Instansi Tersembunyi', 'is_active' => false]);
+
+        $this->actingAs($peserta)->get(route('instansi.index'))->assertDontSee('Instansi Tersembunyi');
+        $this->actingAs($peserta)->post(route('instansi.toggle', $hidden))->assertNotFound();
+    }
+
+    public function test_leaderboard_ranks_official_attempts_and_filters_by_target_agency(): void
+    {
+        $quiz = Quiz::factory()->create();
+        $agency = Agency::factory()->create();
+        $budi = User::factory()->peserta()->create(['name' => 'Budi Teratas']);
+        $citra = User::factory()->peserta()->create(['name' => 'Citra Kedua']);
+        $dodi = User::factory()->peserta()->create(['name' => 'Dodi Lain Instansi']);
+        $budi->targetAgencies()->attach($agency);
+        $citra->targetAgencies()->attach($agency);
+
+        QuizAttempt::factory()->scores([120, 150, 200])->create(['quiz_id' => $quiz->id, 'user_id' => $budi->id]);
+        QuizAttempt::factory()->scores([100, 120, 190])->create(['quiz_id' => $quiz->id, 'user_id' => $citra->id]);
+        QuizAttempt::factory()->scores([150, 175, 225])->create(['quiz_id' => $quiz->id, 'user_id' => $dodi->id]);
+        // Percobaan latihan bernilai tinggi tidak ikut peringkat.
+        QuizAttempt::factory()->practice()->scores([150, 175, 225])->create(['quiz_id' => $quiz->id, 'user_id' => $citra->id]);
+
+        $this->actingAs($citra)->get(route('leaderboard', ['tryout' => $quiz->slug]))
+            ->assertOk()
+            ->assertSeeInOrder(['Dodi Lain Instansi', 'Budi Teratas', 'Citra Kedua']);
+
+        $this->actingAs($citra)->get(route('leaderboard', ['tryout' => $quiz->slug, 'instansi' => $agency->slug]))
+            ->assertOk()
+            ->assertSeeInOrder(['Budi Teratas', 'Citra Kedua'])
+            ->assertDontSee('Dodi Lain Instansi');
+
+        $results = app(SkdResultService::class);
+        $citraOfficial = QuizAttempt::where('user_id', $citra->id)->official()->firstOrFail();
+        $this->assertSame(['rank' => 3, 'total' => 3], $results->rankOf($citraOfficial));
+        $this->assertSame(['rank' => 2, 'total' => 2], $results->rankOf($citraOfficial, $agency));
+        $this->assertNull($results->rankOf(QuizAttempt::where('user_id', $citra->id)->where('is_official', false)->firstOrFail()));
+    }
+
+    public function test_leaderboard_never_exposes_nik_or_birth_date(): void
+    {
+        $quiz = Quiz::factory()->create();
+        $peserta = User::factory()->peserta()->create();
+        $peserta->forceFill(['nik' => '8271011705980001', 'birth_date' => '1998-05-17'])->save();
+        QuizAttempt::factory()->create(['quiz_id' => $quiz->id, 'user_id' => $peserta->id]);
+
+        $this->actingAs($peserta)->get(route('leaderboard'))
+            ->assertOk()
+            ->assertSee($peserta->name)
+            ->assertDontSee('8271011705980001')
+            ->assertDontSee('1998-05-17');
+    }
+}

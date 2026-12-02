@@ -84,7 +84,7 @@
         </p>
 
         <div class="rounded-lg bg-navy-50 px-4 py-3 text-center text-xs text-navy-700">
-            Untuk dosen, admin, dan kaprodi: gunakan akun yang diberikan admin prodi.
+            Belum punya akun? Daftar lalu tunggu persetujuan admin Tongkrongan IT.
         </div>
     </form>
 </x-guest-layout>

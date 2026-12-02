@@ -36,25 +36,23 @@ class UserFactory extends Factory
         ];
     }
 
-    public function mahasiswa(): static
+    public function peserta(): static
     {
-        return $this->state(fn () => ['nim' => fake()->unique()->numerify('0735##########')])
-            ->withRole(AppPermissions::ROLE_MAHASISWA);
+        return $this->state(fn () => [
+            'education' => fake()->randomElement(array_keys(User::EDUCATIONS)),
+            'major' => fake()->randomElement(['Teknik Informatika', 'Akuntansi', 'Hukum', 'Ilmu Pemerintahan']),
+            'province' => fake()->randomElement(config('provinces')),
+        ])->withRole(AppPermissions::ROLE_PESERTA);
     }
 
-    public function dosen(): static
+    public function superAdmin(): static
     {
-        return $this->withRole(AppPermissions::ROLE_DOSEN);
+        return $this->withRole(AppPermissions::ROLE_SUPER_ADMIN);
     }
 
-    public function admin(): static
+    public function pending(): static
     {
-        return $this->withRole(AppPermissions::ROLE_ADMIN);
-    }
-
-    public function kaprodi(): static
-    {
-        return $this->withRole(AppPermissions::ROLE_KAPRODI);
+        return $this->state(['status' => 'menunggu']);
     }
 
     /**

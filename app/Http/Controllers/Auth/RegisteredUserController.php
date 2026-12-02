@@ -8,52 +8,49 @@ use App\Support\AppPermissions;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
+/**
+ * Pendaftaran tertutup (PRD AUTH-01): akun baru berstatus "menunggu" dan baru bisa masuk setelah disetujui super admin.
+ */
 class RegisteredUserController extends Controller
 {
-    /**
-     * Display the registration view.
-     */
     public function create(): View
     {
         return view('auth.register');
     }
 
     /**
-     * Handle an incoming registration request.
-     *
      * @throws ValidationException
      */
     public function store(Request $request): RedirectResponse
     {
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'nim' => ['required', 'string', 'regex:'.User::NIM_PATTERN, 'unique:'.User::class],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
+            'education' => ['required', Rule::in(array_keys(User::EDUCATIONS))],
+            'province' => ['required', Rule::in(config('provinces'))],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
-        ], [
-            'nim.regex' => 'NIM harus berupa 8–20 digit angka.',
-            'nim.unique' => 'NIM ini sudah terdaftar.',
         ]);
 
-        $user = User::create([
+        $user = new User([
             'name' => $request->name,
-            'nim' => $request->nim,
             'email' => $request->email,
+            'education' => $request->education,
+            'province' => $request->province,
             'password' => Hash::make($request->password),
         ]);
+        $user->status = 'menunggu';
+        $user->save();
 
-        $user->assignRole(AppPermissions::ROLE_MAHASISWA);
+        $user->assignRole(AppPermissions::ROLE_PESERTA);
 
         event(new Registered($user));
 
-        Auth::login($user);
-
-        return redirect(route('dashboard', absolute: false));
+        return redirect()->route('login')->with('status', 'Pendaftaran terkirim. Akunmu aktif setelah disetujui admin Tongkrongan IT.');
     }
 }

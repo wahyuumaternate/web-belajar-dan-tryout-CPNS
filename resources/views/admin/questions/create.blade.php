@@ -1,13 +1,9 @@
-<x-layouts.dashboard active="mata-kuliah" title="Tambah Soal">
+<x-layouts.dashboard active="bank-soal" title="Tambah Soal">
 
-    @php $backUrl = $defaultSection ? route('admin.sections.show', ['section' => $defaultSection, 'tab' => 'soal']) : route('admin.courses.index'); @endphp
+    <x-dashboard.breadcrumb :items="['Bank soal' => route('admin.questions.index'), 'Tambah soal' => null]" />
+    <x-dashboard.page-heading title="Tambah Soal" subtitle="Tulis soal SKD lima pilihan beserta kunci atau poin TKP dan pembahasannya. Susun sendiri, jangan menyalin soal ujian resmi." />
 
-    @if ($defaultSection)
-        <x-dashboard.breadcrumb :items="['Mata kuliah' => route('admin.courses.index'), $defaultSection->course->name => route('admin.courses.show', $defaultSection->course), 'Section '.$defaultSection->sort_order => $backUrl, 'Tambah soal' => null]" />
-    @endif
-    <x-dashboard.page-heading title="Tambah Soal" subtitle="Tulis soal pilihan ganda beserta kunci jawaban dan pembahasannya." />
-
-    <x-dashboard.form-card :action="route('admin.questions.store')" files submit-label="Simpan Soal" :cancel-url="$backUrl">
+    <x-dashboard.form-card :action="route('admin.questions.store')" files submit-label="Simpan Soal" :cancel-url="route('admin.questions.index')">
         @include('admin.questions._form')
     </x-dashboard.form-card>
 

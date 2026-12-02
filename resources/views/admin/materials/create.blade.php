@@ -1,13 +1,9 @@
-<x-layouts.dashboard active="mata-kuliah" title="Tambah Materi">
+<x-layouts.dashboard active="materi-admin" title="Tambah Materi">
 
-    @php $backUrl = $defaultSection ? route('admin.sections.show', ['section' => $defaultSection, 'tab' => 'materi']) : route('admin.courses.index'); @endphp
+    <x-dashboard.breadcrumb :items="['Materi belajar' => route('admin.materi-belajar.index'), 'Tambah materi' => null]" />
+    <x-dashboard.page-heading title="Tambah Materi" subtitle="Artikel, PDF, presentasi, video, gambar, atau tautan untuk satu subkategori SKD." />
 
-    @if ($defaultSection)
-        <x-dashboard.breadcrumb :items="['Mata kuliah' => route('admin.courses.index'), $defaultSection->course->name => route('admin.courses.show', $defaultSection->course), 'Section '.$defaultSection->sort_order => $backUrl, 'Tambah materi' => null]" />
-    @endif
-    <x-dashboard.page-heading title="Tambah Materi" subtitle="Teks, PDF, presentasi PPTX, video, gambar, atau tautan dalam sebuah section." />
-
-    <x-dashboard.form-card :action="route('admin.materi-belajar.store')" files submit-label="Simpan Materi" :cancel-url="$backUrl">
+    <x-dashboard.form-card :action="route('admin.materi-belajar.store')" files submit-label="Simpan Materi" :cancel-url="route('admin.materi-belajar.index')">
         @include('admin.materials._form')
     </x-dashboard.form-card>
 

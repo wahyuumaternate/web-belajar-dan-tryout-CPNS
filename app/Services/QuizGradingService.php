@@ -3,17 +3,20 @@
 namespace App\Services;
 
 use App\Models\QuizAttempt;
+use App\Models\SkdThreshold;
+use App\Support\Skd;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Menilai percobaan kuis secara otomatis (PRD QUIZ-06).
+ * Menilai percobaan tryout di server (PRD Aturan penilaian SKD).
  *
- * - Nilai = jumlah jawaban benar ÷ jumlah soal pada percobaan × 100.
- * - Soal yang tidak dijawab dihitung salah.
- * - Lulus bila nilai ≥ nilai lulus kuis.
+ * - TWK & TIU: benar 5, salah/kosong 0.
+ * - TKP: poin opsi apa adanya (1–5), kosong 0.
+ * - Lolos hanya bila ketiga subtes memenuhi ambang batasnya; total tinggi tidak menutupi subtes yang kurang.
+ *   Tryout mini (tidak memuat ketiga subtes) tidak dinilai lolos/tidaknya.
+ * - Ambang batas yang berlaku disalin ke percobaan agar hasil lama tidak berubah bila ambang batas diganti.
  *
- * Idempoten: percobaan yang sudah `selesai` tidak dinilai ulang, sehingga pengiriman berulang
- * tidak mengubah hasil (PRD QUIZ-05).
+ * Idempoten: percobaan yang sudah `selesai` tidak dinilai ulang.
  */
 class QuizGradingService
 {
@@ -29,30 +32,53 @@ class QuizGradingService
                 return $locked;
             }
 
-            $locked->load(['quiz', 'answers.selectedOption']);
+            $locked->load(['quiz', 'answers.question', 'answers.selectedOption']);
 
+            $scores = [];
             $correct = 0;
 
             foreach ($locked->answers as $answer) {
-                $isCorrect = (bool) ($answer->selectedOption?->is_correct ?? false);
+                $question = $answer->question;
+                $points = $question->pointsFor($answer->selectedOption);
+                $isCorrect = $question->usesOptionPoints()
+                    ? $points === Skd::TKP_MAX_POINTS
+                    : $points > 0;
 
-                if ($answer->is_correct !== $isCorrect) {
-                    $answer->is_correct = $isCorrect;
-                    $answer->save();
+                if ($answer->points !== $points || $answer->is_correct !== $isCorrect) {
+                    $answer->forceFill(['points' => $points, 'is_correct' => $isCorrect])->save();
                 }
 
+                $scores[$question->category] = ($scores[$question->category] ?? 0) + $points;
                 $correct += $isCorrect ? 1 : 0;
             }
 
-            $total = max(count($locked->question_order), $locked->answers->count());
-            $score = $total > 0 ? round($correct / $total * 100, 2) : 0;
+            $attributes = ['score' => array_sum($scores)];
+
+            foreach (array_keys(Skd::CATEGORIES) as $category) {
+                $attributes["score_{$category}"] = array_key_exists($category, $locked->quiz->composition())
+                    ? ($scores[$category] ?? 0)
+                    : null;
+                $attributes["threshold_{$category}"] = null;
+            }
+
+            $isPassed = null;
+
+            if ($locked->quiz->coversAllSubtests()) {
+                $thresholds = SkdThreshold::current();
+                $isPassed = true;
+
+                foreach ($thresholds as $category => $threshold) {
+                    $attributes["threshold_{$category}"] = $threshold;
+                    $isPassed = $isPassed && $attributes["score_{$category}"] >= $threshold;
+                }
+            }
 
             $locked->fill([
+                ...$attributes,
                 'status' => 'selesai',
                 'correct_count' => $correct,
-                'total_questions' => $total,
-                'score' => $score,
-                'is_passed' => $score >= $locked->quiz->passing_score,
+                'total_questions' => max(count($locked->question_order), $locked->answers->count()),
+                'is_passed' => $isPassed,
                 'auto_submitted' => $reason !== QuizAttempt::SUBMIT_MANUAL,
                 'submit_reason' => $reason,
                 'left_at' => null,

@@ -7,13 +7,10 @@ use App\Exports\QuestionsTemplateExport;
 use App\Http\Controllers\Controller;
 use App\Imports\QuestionsImport;
 use App\Models\Question;
-use App\Models\Section;
-use App\Models\User;
+use App\Support\Skd;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -21,29 +18,43 @@ use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
- * Bank soal per section (PRD BANK-01 s.d. BANK-05).
+ * Bank soal SKD (PRD BANK-01 s.d. BANK-04).
  */
 class QuestionController extends Controller
 {
-    /**
-     * Bank soal kini ada di halaman section (hanya soal section itu, berhalaman), agar tidak memuat ribuan soal
-     * dari semua mata kuliah. Alamat lama dialihkan agar tautan tetap berfungsi.
-     */
-    public function index(Request $request): RedirectResponse
+    public function index(Request $request): View
     {
-        $section = Section::managedBy($request->user())->find($request->integer('section'));
+        $filters = [
+            'category' => array_key_exists($request->string('category')->toString(), Skd::CATEGORIES) ? $request->string('category')->toString() : null,
+            'subcategory' => $request->string('subcategory')->toString() ?: null,
+            'difficulty' => array_key_exists($request->string('difficulty')->toString(), Question::DIFFICULTIES) ? $request->string('difficulty')->toString() : null,
+            'status' => array_key_exists($request->string('status')->toString(), Question::STATUSES) ? $request->string('status')->toString() : null,
+            'q' => $request->string('q')->trim()->toString(),
+        ];
 
-        return $section
-            ? redirect()->route('admin.sections.show', ['section' => $section, 'tab' => 'soal'])
-            : redirect()->route('admin.courses.index');
+        $questions = Question::query()
+            ->when($filters['category'], fn ($query, $value) => $query->where('category', $value))
+            ->when($filters['subcategory'], fn ($query, $value) => $query->where('subcategory', $value))
+            ->when($filters['difficulty'], fn ($query, $value) => $query->where('difficulty', $value))
+            ->when($filters['status'], fn ($query, $value) => $query->where('status', $value))
+            ->when($filters['q'], fn ($query, $value) => $query->where('question_text', 'like', "%{$value}%"))
+            ->latest('id')
+            ->paginate($this->perPage($request))
+            ->withQueryString();
+
+        return view('admin.questions.index', [
+            'questions' => $questions,
+            'filters' => $filters,
+            'readyCounts' => Question::ready()->selectRaw('category, COUNT(*) as total')->groupBy('category')->pluck('total', 'category'),
+        ]);
     }
 
     public function create(Request $request): View
     {
+        $category = array_key_exists($request->string('category')->toString(), Skd::CATEGORIES) ? $request->string('category')->toString() : Skd::TWK;
+
         return view('admin.questions.create', [
-            'sections' => $this->managedSections($request->user()),
-            'defaultSectionId' => $request->integer('section') ?: null,
-            'defaultSection' => Section::managedBy($request->user())->find($request->integer('section')),
+            'question' => new Question(['category' => $category, 'difficulty' => 'sedang', 'status' => 'draft']),
         ]);
     }
 
@@ -53,60 +64,56 @@ class QuestionController extends Controller
 
         DB::transaction(function () use ($request, $data) {
             $question = Question::create([
-                'section_id' => $data['section_id'],
+                'category' => $data['category'],
+                'subcategory' => $data['subcategory'],
                 'question_text' => $data['question_text'],
                 'explanation' => $data['explanation'] ?? null,
-                'topic' => $data['topic'] ?? null,
                 'difficulty' => $data['difficulty'],
                 'status' => $data['status'],
                 'image_path' => $request->hasFile('image') ? $request->file('image')->store('question-images', 'local') : null,
                 'created_by' => $request->user()->id,
             ]);
 
-            $this->syncOptions($question, $data['options'], (int) $data['correct_option']);
+            $this->syncOptions($question, $data);
         });
 
-        return redirect()->route('admin.sections.show', ['section' => Section::findOrFail($data['section_id']), 'tab' => 'soal'])->with('status', 'Soal berhasil ditambahkan.');
+        return redirect()->route('admin.questions.index', ['category' => $data['category']])->with('status', 'Soal berhasil ditambahkan.');
     }
 
-    public function edit(Request $request, Question $question): View
+    public function edit(Question $question): View
     {
-        Gate::authorize('kelola-section', $question->section);
-
         $question->load('options');
 
         return view('admin.questions.edit', [
             'question' => $question,
-            'sections' => $this->managedSections($request->user()),
             'locked' => $question->isLocked(),
         ]);
     }
 
     public function update(Request $request, Question $question): RedirectResponse
     {
-        Gate::authorize('kelola-section', $question->section);
-
+        $question->load('options');
         $data = $this->validated($request);
         $locked = $question->isLocked();
 
         if ($locked && $this->contentChanged($question, $data, $request)) {
             return back()->withInput()->withErrors([
-                'question_text' => 'Soal ini sudah muncul di percobaan kuis mahasiswa, sehingga section, pertanyaan, gambar, pilihan, dan kunci jawabannya terkunci. '
-                    .'Buat soal baru untuk revisi, lalu arsipkan soal ini. Pembahasan, topik, kesulitan, dan status tetap bisa diubah.',
+                'question_text' => 'Soal ini sudah muncul di percobaan tryout peserta, sehingga subtes, pertanyaan, gambar, pilihan, kunci, dan poinnya terkunci. '
+                    .'Buat soal baru untuk revisi, lalu arsipkan soal ini. Pembahasan, subkategori, kesulitan, dan status tetap bisa diubah.',
             ]);
         }
 
         DB::transaction(function () use ($request, $question, $data, $locked) {
             $question->fill([
+                'subcategory' => $data['subcategory'],
                 'explanation' => $data['explanation'] ?? null,
-                'topic' => $data['topic'] ?? null,
                 'difficulty' => $data['difficulty'],
                 'status' => $data['status'],
             ]);
 
             if (! $locked) {
                 $question->fill([
-                    'section_id' => $data['section_id'],
+                    'category' => $data['category'],
                     'question_text' => $data['question_text'],
                 ]);
 
@@ -116,22 +123,20 @@ class QuestionController extends Controller
                 }
 
                 $question->options()->delete();
-                $this->syncOptions($question, $data['options'], (int) $data['correct_option']);
+                $this->syncOptions($question, $data);
             }
 
             $question->save();
         });
 
-        return redirect()->route('admin.sections.show', ['section' => Section::findOrFail($question->section_id), 'tab' => 'soal'])->with('status', 'Soal berhasil diperbarui.');
+        return redirect()->route('admin.questions.index', ['category' => $question->category])->with('status', 'Soal berhasil diperbarui.');
     }
 
     public function destroy(Question $question): RedirectResponse
     {
-        Gate::authorize('kelola-section', $question->section);
-
         if ($question->isLocked()) {
             return back()->withErrors([
-                'question' => 'Soal ini sudah muncul di percobaan kuis mahasiswa dan tidak dapat dihapus. Ubah statusnya menjadi Diarsipkan.',
+                'question' => 'Soal ini sudah muncul di percobaan tryout peserta dan tidak dapat dihapus. Ubah statusnya menjadi Diarsipkan.',
             ]);
         }
 
@@ -143,18 +148,14 @@ class QuestionController extends Controller
 
     public function export(Request $request): BinaryFileResponse
     {
-        $sectionId = $request->integer('section') ?: null;
-        $sectionIds = Section::managedBy($request->user())
-            ->when($sectionId, fn ($query) => $query->whereKey($sectionId))
-            ->pluck('id')
-            ->all();
+        $category = array_key_exists($request->string('category')->toString(), Skd::CATEGORIES) ? $request->string('category')->toString() : null;
 
-        return Excel::download(new QuestionsExport($sectionIds), 'bank-soal-'.now()->format('Ymd-His').'.xlsx');
+        return Excel::download(new QuestionsExport($category), 'bank-soal-'.now()->format('Ymd-His').'.xlsx');
     }
 
     public function template(): BinaryFileResponse
     {
-        return Excel::download(new QuestionsTemplateExport, 'template-bank-soal.xlsx');
+        return Excel::download(new QuestionsTemplateExport, 'template-bank-soal-skd.xlsx');
     }
 
     public function import(Request $request): RedirectResponse
@@ -163,7 +164,7 @@ class QuestionController extends Controller
             'file' => ['required', 'file', 'mimes:xlsx,xls', 'max:5120'],
         ]);
 
-        $import = new QuestionsImport($request->user(), Section::managedBy($request->user())->find($request->integer('section')));
+        $import = new QuestionsImport($request->user());
         Excel::import($import, $request->file('file'));
 
         if (count($import->errors) > 0) {
@@ -176,50 +177,45 @@ class QuestionController extends Controller
     }
 
     /**
-     * Section dari mata kuliah yang dikelola pengguna, beserta kode mata kuliahnya untuk label.
+     * Struktur soal selalu divalidasi: lima pilihan; TWK/TIU tepat satu kunci; TKP setiap opsi berpoin 1–5.
      *
-     * @return Collection<int, Section>
-     */
-    private function managedSections(User $user): Collection
-    {
-        return Section::managedBy($user)
-            ->with('course:id,code')
-            ->orderBy('course_id')
-            ->ordered()
-            ->get(['id', 'course_id', 'title', 'sort_order']);
-    }
-
-    /**
-     * Struktur soal selalu divalidasi: 2–5 pilihan, tepat satu kunci, pertanyaan tidak kosong (PRD §10.1).
-     *
-     * @return array{section_id: int, question_text: string, explanation: ?string, topic: ?string, difficulty: string, status: string, options: list<array{text: string}>, correct_option: int}
+     * @return array{category: string, subcategory: string, question_text: string, explanation: ?string, difficulty: string, status: string, options: list<array{text: string, points?: int}>, correct_option?: ?int}
      */
     private function validated(Request $request): array
     {
-        $optionCount = count((array) $request->input('options', []));
+        $category = $request->string('category')->toString();
+        $usesPoints = Skd::usesOptionPoints($category);
 
         return $request->validate([
-            'section_id' => ['required', 'integer', Rule::in(Section::managedBy($request->user())->pluck('id')->all())],
-            'question_text' => ['required', 'string', 'max:5000'],
+            'category' => ['required', Rule::in(array_keys(Skd::CATEGORIES))],
+            'subcategory' => ['required', Rule::in(Skd::subcategoryKeys($category))],
+            'question_text' => ['required', 'string', 'max:10000'],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.Question::MAX_IMAGE_KB],
-            'explanation' => ['nullable', 'string', 'max:5000'],
-            'topic' => ['nullable', 'string', 'max:100'],
+            'explanation' => ['nullable', 'string', 'max:10000'],
             'difficulty' => ['required', Rule::in(array_keys(Question::DIFFICULTIES))],
             'status' => ['required', Rule::in(array_keys(Question::STATUSES))],
-            'options' => ['required', 'array', 'min:'.Question::MIN_OPTIONS, 'max:'.Question::MAX_OPTIONS],
-            'options.*.text' => ['required', 'string', 'max:1000'],
-            'correct_option' => ['required', 'integer', 'min:0', 'max:'.max(0, $optionCount - 1)],
+            'options' => ['required', 'array', 'size:'.Skd::OPTION_COUNT],
+            'options.*.text' => ['required', 'string', 'max:2000'],
+            'options.*.points' => $usesPoints
+                ? ['required', 'integer', 'min:'.Skd::TKP_MIN_POINTS, 'max:'.Skd::TKP_MAX_POINTS]
+                : ['nullable'],
+            'correct_option' => $usesPoints
+                ? ['nullable']
+                : ['required', 'integer', 'min:0', 'max:'.(Skd::OPTION_COUNT - 1)],
         ], [
-            'options.min' => 'Soal harus memiliki minimal :min pilihan jawaban.',
-            'options.max' => 'Soal maksimal memiliki :max pilihan jawaban.',
+            'subcategory.in' => 'Pilih subkategori yang sesuai dengan subtesnya.',
+            'options.size' => 'Soal SKD harus memiliki tepat 5 pilihan jawaban.',
+            'options.*.text.required' => 'Semua pilihan jawaban wajib diisi.',
+            'options.*.points.required' => 'Setiap pilihan TKP wajib diberi poin 1–5.',
+            'options.*.points.min' => 'Poin pilihan TKP antara 1 dan 5.',
+            'options.*.points.max' => 'Poin pilihan TKP antara 1 dan 5.',
             'correct_option.required' => 'Pilih satu kunci jawaban.',
-            'correct_option.max' => 'Kunci jawaban harus salah satu pilihan yang tersedia.',
             'image.max' => 'Ukuran gambar soal maksimal 2 MB.',
         ]);
     }
 
     /**
-     * Apakah isi yang memengaruhi hasil mahasiswa berubah: section, pertanyaan, gambar, pilihan, atau kunci.
+     * Apakah isi yang memengaruhi hasil peserta berubah: subtes, pertanyaan, gambar, pilihan, kunci, atau poin.
      *
      * @param  array<string, mixed>  $data
      */
@@ -228,34 +224,44 @@ class QuestionController extends Controller
         $normalize = fn (?string $text) => trim(str_replace("\r\n", "\n", (string) $text));
 
         if ($normalize($data['question_text']) !== $normalize($question->question_text)
-            || (int) $data['section_id'] !== (int) $question->section_id
+            || $data['category'] !== $question->category
             || $request->hasFile('image')
             || $request->boolean('remove_image')) {
             return true;
         }
 
-        $submitted = collect($data['options'])->values()->map(fn (array $option, int $i) => [
-            $normalize($option['text']),
-            $i === (int) $data['correct_option'],
-        ])->all();
-
-        $existing = $question->options->values()->map(fn ($option) => [
+        return $this->optionSignature($data) !== $question->options->values()->map(fn ($option) => [
             $normalize($option->option_text),
             (bool) $option->is_correct,
+            (int) $option->points,
         ])->all();
-
-        return $submitted !== $existing;
     }
 
     /**
-     * @param  list<array{text: string}>  $options
+     * @param  array<string, mixed>  $data
+     * @return list<array{0: string, 1: bool, 2: int}>
      */
-    private function syncOptions(Question $question, array $options, int $correctIndex): void
+    private function optionSignature(array $data): array
     {
-        foreach (array_values($options) as $i => $option) {
+        $usesPoints = Skd::usesOptionPoints($data['category']);
+
+        return collect($data['options'])->values()->map(fn (array $option, int $i) => [
+            trim(str_replace("\r\n", "\n", $option['text'])),
+            ! $usesPoints && $i === (int) $data['correct_option'],
+            $usesPoints ? (int) $option['points'] : 0,
+        ])->all();
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function syncOptions(Question $question, array $data): void
+    {
+        foreach ($this->optionSignature($data) as $i => [$text, $isCorrect, $points]) {
             $question->options()->create([
-                'option_text' => $option['text'],
-                'is_correct' => $i === $correctIndex,
+                'option_text' => $text,
+                'is_correct' => $isCorrect,
+                'points' => $points,
                 'order' => $i,
             ]);
         }

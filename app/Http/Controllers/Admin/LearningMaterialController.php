@@ -4,42 +4,44 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\LearningMaterial;
-use App\Models\Section;
-use App\Models\User;
+use App\Support\Skd;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
- * Kelola materi per section (PRD MAT-02).
+ * Kelola materi belajar per subkategori SKD (PRD KONTEN-01).
  */
 class LearningMaterialController extends Controller
 {
     /**
-     * Daftar materi kini ada di halaman section; alamat lama dialihkan agar tautan tetap berfungsi.
+     * Daftar materi, dapat disaring per subtes.
      */
-    public function index(Request $request): RedirectResponse
+    public function index(Request $request): View
     {
-        $section = Section::managedBy($request->user())->find($request->integer('section'));
+        $category = array_key_exists($request->string('category')->toString(), Skd::CATEGORIES) ? $request->string('category')->toString() : null;
 
-        return $section
-            ? redirect()->route('admin.sections.show', ['section' => $section, 'tab' => 'materi'])
-            : redirect()->route('admin.courses.index');
+        return view('admin.materials.index', [
+            'materials' => LearningMaterial::query()
+                ->when($category, fn ($query) => $query->where('category', $category))
+                ->orderBy('category')
+                ->orderBy('subcategory')
+                ->ordered()
+                ->paginate($this->perPage($request))
+                ->withQueryString(),
+            'category' => $category,
+        ]);
     }
 
     public function create(Request $request): View
     {
-        $sectionId = $request->integer('section') ?: null;
+        $category = array_key_exists($request->string('category')->toString(), Skd::CATEGORIES) ? $request->string('category')->toString() : Skd::TWK;
 
-        return view('admin.materials.create', $this->formData($request->user()) + [
-            'defaultSectionId' => $sectionId,
-            'defaultSection' => $sectionId ? Section::managedBy($request->user())->find($sectionId) : null,
-            'defaultSortOrder' => $sectionId ? (int) LearningMaterial::where('section_id', $sectionId)->max('sort_order') + 1 : 1,
+        return view('admin.materials.create', [
+            'material' => new LearningMaterial(['category' => $category, 'type' => 'artikel', 'status' => 'draft', 'sort_order' => 1]),
         ]);
     }
 
@@ -54,61 +56,31 @@ class LearningMaterialController extends Controller
             'created_by' => $request->user()->id,
         ]);
 
-        return redirect()->route('admin.sections.show', ['section' => Section::findOrFail($data['section_id']), 'tab' => 'materi'])->with('status', 'Materi berhasil disimpan.');
+        return redirect()->route('admin.materi-belajar.index', ['category' => $data['category']])->with('status', 'Materi berhasil disimpan.');
     }
 
-    public function edit(Request $request, LearningMaterial $material): View
+    public function edit(LearningMaterial $material): View
     {
-        Gate::authorize('kelola-section', $material->section);
-
-        return view('admin.materials.edit', $this->formData($request->user()) + ['material' => $material]);
+        return view('admin.materials.edit', ['material' => $material]);
     }
 
     public function update(Request $request, LearningMaterial $material): RedirectResponse
     {
-        Gate::authorize('kelola-section', $material->section);
-
         $data = $this->validated($request, $material);
         $data = $this->applyFile($request, $data, $material);
 
         // Slug tetap agar tautan materi yang sudah dibagikan tidak rusak.
         $material->update($data);
 
-        return redirect()->route('admin.sections.show', ['section' => Section::findOrFail($material->section_id), 'tab' => 'materi'])->with('status', 'Materi berhasil diperbarui.');
+        return redirect()->route('admin.materi-belajar.index', ['category' => $material->category])->with('status', 'Materi berhasil diperbarui.');
     }
 
     public function destroy(LearningMaterial $material): RedirectResponse
     {
-        Gate::authorize('kelola-section', $material->section);
-
         $this->deleteFile($material);
         $material->delete();
 
         return back()->with('status', 'Materi berhasil dihapus.');
-    }
-
-    /**
-     * @return array{sections: Collection<int, Section>}
-     */
-    private function formData(User $user): array
-    {
-        return [
-            'sections' => $this->managedSections($user),
-        ];
-    }
-
-    /**
-     * Section dari mata kuliah yang dikelola pengguna, beserta kode mata kuliahnya untuk label.
-     *
-     * @return Collection<int, Section>
-     */
-    private function managedSections(User $user): Collection
-    {
-        return Section::managedBy($user)
-            ->with('course:id,code')
-            ->orderBy('course_id')
-            ->ordered()
-            ->get(['id', 'course_id', 'title', 'sort_order', 'status']);
     }
 
     /**
@@ -184,7 +156,8 @@ class LearningMaterialController extends Controller
         $needsFile = $wantsFile && ! $hasExistingFile;
 
         $data = $request->validate([
-            'section_id' => ['required', 'integer', Rule::in(Section::managedBy($request->user())->pluck('id')->all())],
+            'category' => ['required', Rule::in(array_keys(Skd::CATEGORIES))],
+            'subcategory' => ['required', Rule::in(Skd::subcategoryKeys($request->string('category')->toString()))],
             'title' => ['required', 'string', 'max:200'],
             'type' => ['required', Rule::in(array_keys(LearningMaterial::TYPES))],
             'description' => ['nullable', 'string', 'max:1000'],

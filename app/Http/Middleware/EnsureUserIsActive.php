@@ -10,17 +10,19 @@ use Symfony\Component\HttpFoundation\Response;
 class EnsureUserIsActive
 {
     /**
-     * Keluarkan pengguna yang dinonaktifkan admin saat sesinya masih berjalan.
+     * Keluarkan pengguna yang dinonaktifkan atau belum disetujui admin saat sesinya masih berjalan.
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if ($request->user()?->status === 'nonaktif') {
+        $message = $request->user()?->loginBlockedMessage();
+
+        if ($message !== null) {
             Auth::guard('web')->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
             return redirect()->route('login')->withErrors([
-                'email' => 'Akun Anda dinonaktifkan. Hubungi admin prodi untuk informasi lebih lanjut.',
+                'email' => $message,
             ]);
         }
 

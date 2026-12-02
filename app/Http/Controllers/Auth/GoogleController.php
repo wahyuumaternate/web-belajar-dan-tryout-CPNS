@@ -30,20 +30,22 @@ class GoogleController extends Controller
                 $user->update(['google_id' => $googleUser->getId()]);
             }
         } else {
-            $user = User::create([
+            // Pendaftaran tertutup: akun Google baru juga menunggu persetujuan super admin (PRD AUTH-01).
+            $user = new User([
                 'name' => $googleUser->getName() ?: $googleUser->getNickname(),
                 'email' => $googleUser->getEmail(),
                 'google_id' => $googleUser->getId(),
                 'password' => Str::password(32),
             ]);
+            $user->status = 'menunggu';
+            $user->email_verified_at = now();
+            $user->save();
 
-            $user->assignRole(AppPermissions::ROLE_MAHASISWA);
+            $user->assignRole(AppPermissions::ROLE_PESERTA);
         }
 
-        if ($user->status === 'nonaktif') {
-            return redirect()->route('login')->withErrors([
-                'email' => 'Akun Anda dinonaktifkan. Hubungi admin prodi untuk informasi lebih lanjut.',
-            ]);
+        if ($message = $user->loginBlockedMessage()) {
+            return redirect()->route('login')->withErrors(['email' => $message]);
         }
 
         Auth::login($user);

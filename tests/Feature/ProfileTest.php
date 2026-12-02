@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -32,12 +33,12 @@ class ProfileTest extends TestCase
             ->assertOk()
             ->assertSee('name="current_password"', false)
             ->assertSee(route('profile.destroy'), false)
-            ->assertDontSee('name="nim"', false);
+            ->assertDontSee('name="whatsapp"', false);
 
         $this->actingAs($user)
             ->get(route('profile.edit'))
             ->assertOk()
-            ->assertSee('name="nim"', false)
+            ->assertSee('name="whatsapp"', false)
             ->assertDontSee('name="current_password"', false);
     }
 
@@ -63,60 +64,77 @@ class ProfileTest extends TestCase
         $this->assertNull($user->email_verified_at);
     }
 
-    public function test_mahasiswa_can_update_their_nim_and_whatsapp(): void
+    /**
+     * @return array<string, string>
+     */
+    private function biodata(User $user, array $overrides = []): array
     {
-        $user = User::factory()->mahasiswa()->create();
-
-        $this->actingAs($user)->patch('/dashboard/profile', [
+        return [
             'name' => $user->name,
             'email' => $user->email,
-            'nim' => '07352211077',
+            'birth_date' => '1998-05-17',
+            'education' => 's1',
+            'major' => 'Teknik Informatika',
+            'province' => 'Maluku Utara',
+            ...$overrides,
+        ];
+    }
+
+    public function test_profile_no_longer_asks_for_biodata_and_ignores_it(): void
+    {
+        $user = User::factory()->peserta()->create(['education' => 's1', 'province' => 'Maluku Utara']);
+
+        $this->actingAs($user)->get(route('profile.edit'))
+            ->assertOk()
+            ->assertDontSee('name="nik"', false)
+            ->assertDontSee('name="birth_date"', false)
+            ->assertDontSee('name="education"', false)
+            ->assertDontSee('name="major"', false)
+            ->assertDontSee('name="province"', false);
+
+        $this->actingAs($user)->patch('/dashboard/profile', $this->biodata($user, [
+            'nik' => '8271011705980001',
+            'education' => 'sma',
             'whatsapp' => '081200000000',
-        ])->assertSessionHasNoErrors()->assertRedirect('/dashboard/profile');
+        ]))->assertSessionHasNoErrors()->assertRedirect('/dashboard/profile');
 
         $user->refresh();
-        $this->assertSame('07352211077', $user->nim);
+        $this->assertNull($user->nik);
+        $this->assertSame('s1', $user->education);
         $this->assertSame('081200000000', $user->whatsapp);
     }
 
-    public function test_mahasiswa_must_keep_a_valid_unique_nim(): void
+    public function test_peserta_can_update_their_profile_without_biodata(): void
     {
-        User::factory()->create(['nim' => '07352211002']);
-        $user = User::factory()->mahasiswa()->create(['nim' => '07352211003']);
+        $user = User::factory()->peserta()->create();
 
-        $base = ['name' => $user->name, 'email' => $user->email];
+        $this->actingAs($user)->patch('/dashboard/profile', ['name' => 'Nama Baru', 'email' => $user->email])
+            ->assertSessionHasNoErrors();
 
-        $this->actingAs($user)->patch('/dashboard/profile', $base + ['nim' => ''])->assertSessionHasErrors('nim');
-        $this->actingAs($user)->patch('/dashboard/profile', $base + ['nim' => 'ABC123'])->assertSessionHasErrors('nim');
-        $this->actingAs($user)->patch('/dashboard/profile', $base + ['nim' => '07352211002'])->assertSessionHasErrors('nim');
-        $this->actingAs($user)->patch('/dashboard/profile', $base + ['nim' => '07352211003'])->assertSessionHasNoErrors();
+        $this->assertSame('Nama Baru', $user->fresh()->name);
     }
 
-    public function test_staff_do_not_need_a_nim(): void
+    public function test_nik_and_birth_date_stay_encrypted_at_rest(): void
     {
-        $dosen = User::factory()->dosen()->create();
+        $user = User::factory()->peserta()->create();
+        $user->forceFill(['nik' => '8271011705980001', 'birth_date' => '1998-05-17'])->save();
 
-        $this->actingAs($dosen)->patch('/dashboard/profile', [
-            'name' => 'Dosen Baru',
-            'email' => $dosen->email,
-        ])->assertSessionHasNoErrors();
-
-        $this->assertSame('Dosen Baru', $dosen->fresh()->name);
+        $raw = DB::table('users')->where('id', $user->id)->first();
+        $this->assertStringNotContainsString('8271011705980001', (string) $raw->nik);
+        $this->assertStringNotContainsString('1998-05-17', (string) $raw->birth_date);
+        $this->assertSame('8271011705980001', $user->fresh()->nik);
     }
 
     public function test_users_cannot_change_their_own_role_through_the_profile_form(): void
     {
-        $user = User::factory()->mahasiswa()->create();
+        $user = User::factory()->peserta()->create();
 
-        $this->actingAs($user)->patch('/dashboard/profile', [
-            'name' => $user->name,
-            'email' => $user->email,
-            'nim' => $user->nim,
-            'role' => 'admin',
-        ])->assertSessionHasNoErrors();
+        $this->actingAs($user)->patch('/dashboard/profile', $this->biodata($user, [
+            'role' => 'super-admin',
+        ]))->assertSessionHasNoErrors();
 
-        $this->assertTrue($user->fresh()->isMahasiswa());
-        $this->assertFalse($user->fresh()->hasRole('admin'));
+        $this->assertTrue($user->fresh()->isPeserta());
+        $this->assertFalse($user->fresh()->isSuperAdmin());
     }
 
     public function test_profile_photo_can_be_uploaded_and_replaces_the_previous_one(): void

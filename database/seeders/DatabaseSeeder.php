@@ -17,26 +17,18 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         $this->call(RoleSeeder::class);
-        $this->call(DemoMahasiswaUserSeeder::class);
+        $this->call(DemoPesertaUserSeeder::class);
 
         if (app()->environment('local') && config('dev.login_email')) {
-            $staff = [
-                [config('dev.login_email'), 'Admin Prodi', AppPermissions::ROLE_ADMIN],
-                ['dosen@example.com', 'Dosen Demo', AppPermissions::ROLE_DOSEN],
-                ['kaprodi@example.com', 'Kaprodi Demo', AppPermissions::ROLE_KAPRODI],
-            ];
-
-            foreach ($staff as [$email, $name, $role]) {
-                User::updateOrCreate(['email' => $email], [
-                    'name' => $name,
-                    'password' => config('dev.login_password'),
-                    'email_verified_at' => now(),
-                    'status' => 'aktif',
-                ])->syncRoles([$role]);
-            }
+            User::updateOrCreate(['email' => config('dev.login_email')], [
+                'name' => 'Super Admin',
+                'password' => config('dev.login_password'),
+                'email_verified_at' => now(),
+                'status' => 'aktif',
+            ])->syncRoles([AppPermissions::ROLE_SUPER_ADMIN]);
         }
 
-        $this->call(LmsDemoSeeder::class);
+        $this->call(SkdDemoSeeder::class);
         $this->call(HelpDemoSeeder::class);
     }
 }

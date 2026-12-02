@@ -7,6 +7,9 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
+/**
+ * Pendaftaran tertutup (PRD AUTH-01): akun baru menunggu persetujuan super admin.
+ */
 class RegistrationTest extends TestCase
 {
     use RefreshDatabase;
@@ -26,8 +29,9 @@ class RegistrationTest extends TestCase
     {
         return [
             'name' => 'Test User',
-            'nim' => '07352211001',
             'email' => 'test@example.com',
+            'education' => 's1',
+            'province' => 'Maluku Utara',
             'password' => 'password',
             'password_confirmation' => 'password',
             ...$overrides,
@@ -36,56 +40,51 @@ class RegistrationTest extends TestCase
 
     public function test_registration_screen_can_be_rendered(): void
     {
-        $this->get('/register')->assertOk()->assertSee('NIM');
+        $this->get('/register')->assertOk()->assertSee('Pendidikan Terakhir')->assertSee('Provinsi Domisili');
     }
 
-    public function test_new_mahasiswa_can_register_with_their_nim(): void
+    public function test_new_registrants_are_pending_peserta_and_are_not_logged_in(): void
     {
-        $response = $this->post('/register', $this->payload());
+        $this->post('/register', $this->payload())
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('status');
 
-        $this->assertAuthenticated();
-        $response->assertRedirect(route('dashboard', absolute: false));
-        $this->assertDatabaseHas('users', ['email' => 'test@example.com', 'nim' => '07352211001']);
-    }
-
-    public function test_new_users_are_assigned_the_mahasiswa_role_and_are_active(): void
-    {
-        $this->post('/register', $this->payload());
+        $this->assertGuest();
 
         $user = User::where('email', 'test@example.com')->firstOrFail();
+        $this->assertTrue($user->isPeserta());
+        $this->assertSame('menunggu', $user->status);
+        $this->assertSame('s1', $user->education);
+        $this->assertSame('Maluku Utara', $user->province);
+    }
 
-        $this->assertTrue($user->isMahasiswa());
+    public function test_pending_registrants_can_log_in_once_approved(): void
+    {
+        $this->post('/register', $this->payload());
+        $user = User::where('email', 'test@example.com')->firstOrFail();
+
+        $this->post('/login', ['email' => 'test@example.com', 'password' => 'password'])->assertSessionHasErrors('email');
+
+        $admin = User::factory()->superAdmin()->create();
+        $this->actingAs($admin)->post(route('admin.users.approve', $user))->assertSessionHas('status');
         $this->assertSame('aktif', $user->fresh()->status);
     }
 
-    public function test_nim_is_required(): void
+    public function test_education_and_province_must_be_valid(): void
     {
-        $this->from('/register')->post('/register', $this->payload(['nim' => '']))
-            ->assertRedirect('/register')
-            ->assertSessionHasErrors('nim');
+        $this->from('/register')->post('/register', $this->payload(['education' => 'sd', 'province' => 'Atlantis']))
+            ->assertSessionHasErrors(['education', 'province']);
 
-        $this->assertGuest();
+        $this->assertSame(0, User::count());
     }
 
-    public function test_nim_must_contain_only_digits(): void
+    public function test_registration_fails_with_duplicate_email(): void
     {
-        $this->from('/register')->post('/register', $this->payload(['nim' => '07A522']))
-            ->assertSessionHasErrors('nim');
+        User::factory()->create(['email' => 'taken@example.com']);
 
-        $this->assertGuest();
-    }
-
-    public function test_registration_fails_with_duplicate_nim_or_email(): void
-    {
-        User::factory()->create(['nim' => '07352211001', 'email' => 'taken@example.com']);
-
-        $this->from('/register')->post('/register', $this->payload(['email' => 'other@example.com']))
-            ->assertSessionHasErrors('nim');
-
-        $this->from('/register')->post('/register', $this->payload(['nim' => '07352211999', 'email' => 'taken@example.com']))
+        $this->from('/register')->post('/register', $this->payload(['email' => 'taken@example.com']))
             ->assertSessionHasErrors('email');
 
-        $this->assertGuest();
         $this->assertSame(1, User::count());
     }
 }

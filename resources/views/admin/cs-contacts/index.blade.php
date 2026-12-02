@@ -1,6 +1,6 @@
-<x-layouts.dashboard active="kontak" title="Kontak Admin Prodi">
+<x-layouts.dashboard active="kontak" title="Kontak CS">
 
-    <x-dashboard.page-heading title="Kontak Admin Prodi" subtitle="Kelola nomor WhatsApp admin prodi yang tampil di halaman Bantuan." />
+    <x-dashboard.page-heading title="Kontak CS" subtitle="Kelola nomor WhatsApp admin yang tampil di halaman Bantuan." />
 
     <div class="grid lg:grid-cols-3 gap-6">
         <div class="rounded-2xl bg-white border border-slate-200 p-6">
@@ -9,7 +9,7 @@
                 @csrf
                 <div>
                     <label class="block text-sm font-semibold text-slate-700 mb-1.5">Label</label>
-                    <input name="label" placeholder="mis. Admin Prodi Informatika" required class="block w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-navy-500/20 focus:border-navy-500">
+                    <input name="label" placeholder="mis. Admin Tongkrongan IT" required class="block w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-navy-500/20 focus:border-navy-500">
                     <x-input-error :messages="$errors->get('label')" class="mt-1.5" />
                 </div>
                 <div>
@@ -25,7 +25,7 @@
 
         <div class="lg:col-span-2">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-            <p class="text-sm text-slate-500">{{ $contacts->total() }} kontak admin prodi.</p>
+            <p class="text-sm text-slate-500">{{ $contacts->total() }} kontak CS.</p>
         </div>
         <div class="rounded-2xl bg-white border border-slate-200 overflow-hidden">
             <x-dashboard.table-search :value="$search" placeholder="Cari label..." />
@@ -46,14 +46,14 @@
                             <td class="px-5 py-4 text-right">
                                 <x-dashboard.row-actions
                                     :delete-action="route('admin.cs-contacts.destroy', $contact)"
-                                    delete-confirm="Kontak admin prodi ini akan dihapus."
+                                    delete-confirm="Kontak CS ini akan dihapus."
                                     delete-title="Hapus kontak?"
                                 />
                             </td>
                         </tr>
                     @empty
                         <tr class="hover:bg-slate-50/70 transition-colors">
-                            <td colspan="3" class="p-0"><x-dashboard.empty-state title="Belum ada kontak admin prodi." /></td>
+                            <td colspan="3" class="p-0"><x-dashboard.empty-state title="Belum ada kontak CS." /></td>
                         </tr>
                     @endforelse
                 </tbody>

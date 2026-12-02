@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Tongkrongan IT">
+  <rect width="64" height="64" rx="14" fill="#0EA5E9"/>
+  <path d="M14 20h22v6h-8v20h-6V26h-8z" fill="#fff"/>
+  <path d="M40 20h6v26h-6z" fill="#fff"/>
+  <circle cx="50" cy="46" r="3" fill="#FDE68A"/>
+</svg>

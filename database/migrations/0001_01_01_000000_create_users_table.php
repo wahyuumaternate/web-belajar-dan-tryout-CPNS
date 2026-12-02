@@ -14,7 +14,13 @@ return new class extends Migration
         Schema::create('users', function (Blueprint $table) {
             $table->id();
             $table->string('name');
-            $table->string('nim', 20)->nullable()->unique();
+            // Biodata peserta (PRD AUTH-02). NIK & tanggal lahir disimpan terenkripsi.
+            $table->text('nik')->nullable();
+            $table->string('nik_hash', 64)->nullable()->unique();
+            $table->text('birth_date')->nullable();
+            $table->string('education', 10)->nullable(); // sma, d3, s1, s2
+            $table->string('major', 150)->nullable();
+            $table->string('province', 60)->nullable()->index();
             $table->string('whatsapp', 20)->nullable();
             $table->string('photo_path')->nullable();
 
@@ -26,7 +32,7 @@ return new class extends Migration
             $table->text('two_factor_secret')->nullable();
             $table->text('two_factor_recovery_codes')->nullable();
             $table->timestamp('two_factor_confirmed_at')->nullable();
-            $table->string('status')->default('aktif')->index(); // aktif, nonaktif
+            $table->string('status')->default('aktif')->index(); // menunggu, aktif, nonaktif
             $table->rememberToken();
             $table->timestamps();
         });

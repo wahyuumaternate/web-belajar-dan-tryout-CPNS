@@ -7,6 +7,7 @@ use App\Models\QuestionOption;
 use App\Models\Quiz;
 use App\Models\QuizAttempt;
 use App\Models\User;
+use App\Support\Skd;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -19,9 +20,9 @@ class QuizAttemptService
     public function __construct(private QuizGradingService $grader) {}
 
     /**
-     * Mulai percobaan baru, atau kembalikan percobaan yang masih berlangsung (PRD QUIZ-03, aturan kuis 5).
+     * Mulai percobaan baru, atau kembalikan percobaan yang masih berlangsung (PRD QUIZ-03, aturan tryout 5).
      *
-     * @throws DomainException bila batas percobaan tercapai, masih dalam jeda antar percobaan, atau soal di bank soal tidak mencukupi
+     * @throws DomainException bila masih dalam jeda antar percobaan atau soal di bank soal tidak mencukupi
      */
     public function start(Quiz $quiz, User $user): QuizAttempt
     {
@@ -36,40 +37,27 @@ class QuizAttemptService
                 return $ongoing;
             }
 
-            $remaining = $quiz->remainingAttemptsFor($user);
-
-            if ($remaining === 0) {
-                throw new DomainException("Kamu sudah mencapai batas {$quiz->max_attempts}x percobaan untuk kuis ini.");
-            }
-
             $retryAt = $quiz->retryAvailableAtFor($user);
 
             if ($retryAt !== null) {
-                throw new DomainException('Kamu dapat mengerjakan ulang kuis ini mulai pukul '.$retryAt->format('H:i')
-                    .' (jeda '.QuizAttempt::RETRY_COOLDOWN_MINUTES.' menit antar percobaan). Gunakan waktu ini untuk mengulang materi.');
+                throw new DomainException('Kamu dapat mengerjakan ulang tryout ini mulai pukul '.$retryAt->format('H:i')
+                    .' (jeda '.QuizAttempt::RETRY_COOLDOWN_MINUTES.' menit antar percobaan).');
             }
 
-            $questionIds = Question::ready()
-                ->where('section_id', $quiz->section_id)
-                ->pluck('id')
-                ->shuffle()
-                ->take($quiz->question_count)
-                ->values()
-                ->all();
-
-            if (count($questionIds) < $quiz->question_count) {
-                throw new DomainException('Kuis belum dapat dikerjakan karena soal di bank soal belum mencukupi. Hubungi dosen pengampu.');
-            }
+            $questionIds = $this->pickQuestions($quiz);
+            $previousAttempts = $quiz->attempts()->where('user_id', $user->id)->count();
 
             $attempt = $quiz->attempts()->create([
                 'user_id' => $user->id,
-                'attempt_number' => $quiz->attempts()->where('user_id', $user->id)->count() + 1,
+                'attempt_number' => $previousAttempts + 1,
+                // Percobaan pertama resmi, berikutnya latihan (PRD TRY-04).
+                'is_official' => $previousAttempts === 0,
                 'status' => 'berlangsung',
                 'total_questions' => count($questionIds),
                 'duration_minutes' => $quiz->duration_minutes,
                 'question_order' => $questionIds,
                 'option_order' => $this->shuffledOptionOrder($questionIds),
-                // Waktu belum berjalan sampai mahasiswa menekan "Masuk layar penuh & mulai" (lihat begin()).
+                // Waktu belum berjalan sampai peserta menekan "Masuk layar penuh & mulai" (lihat begin()).
                 'started_at' => null,
             ]);
 
@@ -84,7 +72,7 @@ class QuizAttemptService
 
     /**
      * Simpan jawaban dan/atau tanda ragu-ragu. Perubahan dengan nomor urut lebih lama dari yang tersimpan
-     * diabaikan agar permintaan yang tiba terlambat tidak menimpa pilihan terbaru mahasiswa.
+     * diabaikan agar permintaan yang tiba terlambat tidak menimpa pilihan terbaru peserta.
      *
      * @param  array{question_id: int, question_option_id?: ?int, is_flagged?: ?bool, seq?: ?int}  $data
      *
@@ -97,7 +85,7 @@ class QuizAttemptService
             $locked = QuizAttempt::whereKey($attempt->id)->lockForUpdate()->firstOrFail();
 
             if (! $locked->isOngoing() || ! $locked->hasBegun() || $locked->isPastGrace()) {
-                throw new DomainException('Percobaan kuis sudah berakhir.');
+                throw new DomainException('Percobaan tryout sudah berakhir.');
             }
 
             $answer = $locked->answers()->where('question_id', $data['question_id'])->firstOrFail();
@@ -127,7 +115,7 @@ class QuizAttemptService
 
     /**
      * Nilai percobaan yang sudah melewati batas waktu + toleransi tetapi belum dikirim (PRD QUIZ-05),
-     * atau yang ditinggalkan mahasiswa lebih lama dari batas (ATURAN-KUIS.md §5.2).
+     * atau yang ditinggalkan peserta lebih lama dari batas (ATURAN-KUIS.md §5.2).
      */
     public function finalizeIfExpired(QuizAttempt $attempt): QuizAttempt
     {
@@ -202,7 +190,7 @@ class QuizAttemptService
     }
 
     /**
-     * Mulai menghitung waktu saat mahasiswa pertama kali masuk layar penuh, lalu ikat percobaan ke halaman
+     * Mulai menghitung waktu saat peserta pertama kali masuk layar penuh, lalu ikat percobaan ke halaman
      * yang memulainya dengan token perangkat. Memanggil lagi tidak mengatur ulang waktu (ATURAN-KUIS.md §3).
      *
      * Token baru hanya diterbitkan saat waktu pertama kali dimulai, atau bila `begin` diulang sesaat kemudian
@@ -298,7 +286,7 @@ class QuizAttemptService
     /**
      * Sinyal kehadiran dari halaman pengerjaan: `away` (meninggalkan halaman), `back` (kembali), atau `ping`
      * (heartbeat berkala). Setiap sinyal memperbarui waktu terakhir klien terlihat; jeda tanpa sinyal saat
-     * mahasiswa tidak tercatat pergi dijumlahkan sebagai waktu tidak terpantau untuk ditinjau dosen.
+     * peserta tidak tercatat pergi dijumlahkan sebagai waktu tidak terpantau untuk ditinjau admin.
      * Sinyal `away`/`back` dengan nomor urut lebih lama dari yang tersimpan diabaikan.
      */
     public function recordPresence(QuizAttempt $attempt, string $state, ?int $seq): QuizAttempt
@@ -353,6 +341,59 @@ class QuizAttemptService
         }
 
         $attempt->last_seen_at = now();
+    }
+
+    /**
+     * Soal percobaan dikelompokkan per subtes dengan urutan baku TWK → TIU → TKP seperti CAT resmi.
+     * Mode "tetap" memakai soal pilihan admin; mode "acak" mengambil soal Siap dari bank soal per peserta
+     * dengan komposisi kesulitan seimbang bila persediaan memungkinkan (PRD TRY-02).
+     *
+     * @return list<int>
+     *
+     * @throws DomainException bila soal tidak mencukupi komposisi tryout
+     */
+    public function pickQuestions(Quiz $quiz): array
+    {
+        $picked = [];
+
+        foreach ($quiz->composition() as $category => $count) {
+            $ids = $quiz->usesFixedQuestions()
+                ? $quiz->questions()->where('category', $category)->pluck('questions.id')->all()
+                : $this->randomQuestionIds($category, $count);
+
+            if (count($ids) < $count) {
+                throw new DomainException('Tryout belum dapat dikerjakan karena soal '.Skd::categoryLabel($category).' belum mencukupi. Hubungi admin.');
+            }
+
+            array_push($picked, ...array_slice($ids, 0, $count));
+        }
+
+        return $picked;
+    }
+
+    /**
+     * Ambil soal acak satu subtes: dibagi rata per tingkat kesulitan, sisanya diisi dari soal mana pun.
+     *
+     * @return list<int>
+     */
+    private function randomQuestionIds(string $category, int $count): array
+    {
+        $byDifficulty = Question::ready()
+            ->where('category', $category)
+            ->get(['id', 'difficulty'])
+            ->groupBy('difficulty')
+            ->map(fn ($questions) => $questions->pluck('id')->shuffle());
+
+        $share = intdiv($count, max(1, count(Question::DIFFICULTIES)));
+        $picked = collect();
+
+        foreach (array_keys(Question::DIFFICULTIES) as $difficulty) {
+            $picked = $picked->merge(($byDifficulty->get($difficulty) ?? collect())->take($share));
+        }
+
+        $rest = $byDifficulty->flatten()->diff($picked)->shuffle()->take($count - $picked->count());
+
+        return $picked->merge($rest)->shuffle()->values()->all();
     }
 
     /**

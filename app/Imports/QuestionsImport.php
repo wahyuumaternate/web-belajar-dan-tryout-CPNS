@@ -3,17 +3,17 @@
 namespace App\Imports;
 
 use App\Models\Question;
-use App\Models\Section;
 use App\Models\User;
+use App\Support\Skd;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\ToCollection;
 
 /**
- * Impor soal dari templat Excel (PRD BANK-04). Baris valid tersimpan; baris tidak valid dilaporkan
+ * Impor soal SKD dari templat Excel (PRD BANK-04). Baris valid tersimpan; baris tidak valid dilaporkan
  * beserta alasannya tanpa membatalkan baris lain.
  *
- * Kolom: Section | Pertanyaan | Pembahasan | Topik | Kesulitan | Status | Pilihan A..E | Jawaban Benar
+ * Kolom: Subtes | Subkategori | Pertanyaan | Pembahasan | Kesulitan | Status | Pilihan A..E | Jawaban Benar | Poin A..E
  */
 class QuestionsImport implements ToCollection
 {
@@ -24,14 +24,7 @@ class QuestionsImport implements ToCollection
     /** @var list<string> */
     public array $errors = [];
 
-    /** @var Collection<int, Section>|null */
-    private ?Collection $sections = null;
-
-    /**
-     * @param  User  $importer  soal hanya dapat diimpor ke section mata kuliah yang ia kelola
-     * @param  Section|null  $defaultSection  dipakai bila kolom Section kosong (impor dari halaman section)
-     */
-    public function __construct(private User $importer, private ?Section $defaultSection = null) {}
+    public function __construct(private User $importer) {}
 
     public function collection(Collection $rows): void
     {
@@ -56,36 +49,31 @@ class QuestionsImport implements ToCollection
     {
         $cell = fn (int $i) => trim((string) ($row[$i] ?? ''));
 
-        $sectionName = $cell(0);
-        $questionText = $cell(1);
-        $explanation = $cell(2);
-        $topic = $cell(3);
-        $difficulty = strtolower($cell(4)) ?: 'sedang';
-        $status = strtolower($cell(5)) ?: 'draft';
-        $optionTexts = array_map($cell, range(6, 10));
-        $correctLetter = strtoupper($cell(11));
+        $categoryText = $cell(0);
+        $questionText = $cell(2);
 
-        if ($sectionName === '' && $questionText === '') {
+        if ($categoryText === '' && $questionText === '') {
             return null; // baris kosong
+        }
+
+        $category = strtolower($categoryText);
+
+        if (! array_key_exists($category, Skd::CATEGORIES)) {
+            return "subtes \"{$categoryText}\" tidak valid (harus TWK, TIU, atau TKP).";
+        }
+
+        $subcategory = $this->findSubcategory($category, $cell(1));
+
+        if ($subcategory === null) {
+            return "subkategori \"{$cell(1)}\" tidak sesuai kisi-kisi ".Skd::categoryLabel($category).'.';
         }
 
         if ($questionText === '') {
             return 'kolom Pertanyaan kosong.';
         }
 
-        $matches = $sectionName === '' && $this->defaultSection
-            ? collect([$this->defaultSection])
-            : $this->findSections($sectionName);
-
-        if ($matches->isEmpty()) {
-            return "section \"{$sectionName}\" tidak ditemukan di mata kuliah yang kamu ampu. Tulis judul section persis seperti di menu Section.";
-        }
-
-        if ($matches->count() > 1) {
-            return "judul section \"{$sectionName}\" dipakai di lebih dari satu mata kuliah. Tulis slug section-nya (lihat alamat halaman section).";
-        }
-
-        $section = $matches->first();
+        $difficulty = strtolower($cell(4)) ?: 'sedang';
+        $status = strtolower($cell(5)) ?: 'draft';
 
         if (! array_key_exists($difficulty, Question::DIFFICULTIES)) {
             return "tingkat kesulitan \"{$difficulty}\" tidak valid (harus mudah/sedang/sulit).";
@@ -95,36 +83,51 @@ class QuestionsImport implements ToCollection
             return "status \"{$status}\" tidak valid (harus draft/siap/diarsipkan).";
         }
 
-        $filledOptions = array_filter($optionTexts, fn (string $text) => $text !== '');
+        $optionTexts = array_map($cell, range(6, 10));
 
-        if (count($filledOptions) < Question::MIN_OPTIONS) {
-            return 'minimal 2 pilihan jawaban harus diisi.';
+        if (in_array('', $optionTexts, true)) {
+            return 'kelima pilihan jawaban (A–E) wajib diisi.';
         }
 
-        $correctIndex = array_search($correctLetter, self::LETTERS, true);
+        $usesPoints = Skd::usesOptionPoints($category);
+        $correctIndex = null;
+        $points = [];
 
-        if ($correctIndex === false || $optionTexts[$correctIndex] === '') {
-            return 'kolom "Jawaban Benar" harus diisi A-E dan pilihan tersebut tidak boleh kosong.';
+        if ($usesPoints) {
+            foreach (range(12, 16) as $i => $column) {
+                $value = $cell($column);
+
+                if (! ctype_digit($value) || (int) $value < Skd::TKP_MIN_POINTS || (int) $value > Skd::TKP_MAX_POINTS) {
+                    return 'poin pilihan '.self::LETTERS[$i].' harus angka 1–5 untuk soal TKP.';
+                }
+
+                $points[] = (int) $value;
+            }
+        } else {
+            $correctIndex = array_search(strtoupper($cell(11)), self::LETTERS, true);
+
+            if ($correctIndex === false) {
+                return 'kolom "Jawaban Benar" harus diisi A–E untuk soal TWK/TIU.';
+            }
         }
 
-        DB::transaction(function () use ($section, $questionText, $explanation, $topic, $difficulty, $status, $filledOptions, $correctIndex) {
+        DB::transaction(function () use ($category, $subcategory, $questionText, $cell, $difficulty, $status, $optionTexts, $usesPoints, $correctIndex, $points) {
             $question = Question::create([
-                'section_id' => $section->id,
+                'category' => $category,
+                'subcategory' => $subcategory,
                 'question_text' => $questionText,
-                'explanation' => $explanation ?: null,
-                'topic' => $topic ?: null,
+                'explanation' => $cell(3) ?: null,
                 'difficulty' => $difficulty,
                 'status' => $status,
                 'created_by' => $this->importer->id,
             ]);
 
-            $order = 0;
-
-            foreach ($filledOptions as $originalIndex => $text) {
+            foreach ($optionTexts as $i => $text) {
                 $question->options()->create([
                     'option_text' => $text,
-                    'is_correct' => $originalIndex === $correctIndex,
-                    'order' => $order++,
+                    'is_correct' => ! $usesPoints && $i === $correctIndex,
+                    'points' => $usesPoints ? $points[$i] : 0,
+                    'order' => $i,
                 ]);
             }
         });
@@ -135,17 +138,19 @@ class QuestionsImport implements ToCollection
     }
 
     /**
-     * @return Collection<int, Section>
+     * Subkategori boleh ditulis sebagai label ("Bela Negara") atau kunci ("bela-negara"), tanpa peduli huruf besar.
      */
-    private function findSections(string $name): Collection
+    private function findSubcategory(string $category, string $text): ?string
     {
-        $this->sections ??= Section::managedBy($this->importer)->get(['id', 'title', 'slug']);
-        $needle = mb_strtolower($name);
+        $needle = mb_strtolower(trim($text));
 
-        $bySlug = $this->sections->where('slug', $needle);
+        foreach (Skd::SUBCATEGORIES[$category] as $key => $label) {
+            if ($needle === $key || $needle === mb_strtolower($label)) {
+                return $key;
+            }
+        }
 
-        return $bySlug->isNotEmpty()
-            ? $bySlug->values()
-            : $this->sections->filter(fn (Section $section) => mb_strtolower($section->title) === $needle)->values();
+        // Singkatan umum, mis. "TIK".
+        return $category === Skd::TKP && $needle === 'tik' ? 'tik' : null;
     }
 }

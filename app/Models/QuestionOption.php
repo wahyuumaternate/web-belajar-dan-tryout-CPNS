@@ -10,14 +10,16 @@ class QuestionOption extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['question_id', 'option_text', 'is_correct', 'order'];
+    /** Kunci jawaban dan poin TKP tidak pernah ikut terserialisasi ke browser. */
+    protected $fillable = ['question_id', 'option_text', 'is_correct', 'points', 'order'];
 
-    protected $hidden = ['is_correct'];
+    protected $hidden = ['is_correct', 'points'];
 
     protected function casts(): array
     {
         return [
             'is_correct' => 'boolean',
+            'points' => 'integer',
             'order' => 'integer',
         ];
     }

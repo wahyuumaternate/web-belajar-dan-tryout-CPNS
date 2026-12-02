@@ -2,14 +2,11 @@
 
 namespace Tests\Feature\Security;
 
-use App\Models\LearningMaterial;
 use App\Models\Question;
 use App\Models\Quiz;
 use App\Models\QuizAttempt;
-use App\Models\Section;
 use App\Models\User;
-use DOMDocument;
-use DOMXPath;
+use App\Support\Skd;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -18,7 +15,7 @@ use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
 
 /**
- * Regresi audit anti-kecurangan kuis (ATURAN-KUIS.md §3–§7). Setiap test mereproduksi satu serangan dari
+ * Regresi audit anti-kecurangan tryout (ATURAN-KUIS.md §3–§7). Setiap test mereproduksi satu serangan dari
  * laporan audit (ID temuan di nama test) dan memastikan server menolaknya.
  */
 #[Group('security-audit')]
@@ -26,47 +23,34 @@ class QuizAntiCheatTest extends TestCase
 {
     use RefreshDatabase;
 
-    private User $mahasiswa;
-
-    private Section $section;
+    private User $peserta;
 
     private Quiz $quiz;
-
-    private LearningMaterial $material;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->mahasiswa = User::factory()->mahasiswa()->create();
+        $this->peserta = User::factory()->peserta()->create();
 
-        $this->enrollIn($this->mahasiswa);
-        $this->section = Section::factory()->create(['sort_order' => 1]);
-        $this->material = LearningMaterial::factory()->create(['section_id' => $this->section->id]);
-        $this->quiz = Quiz::factory()->create([
-            'section_id' => $this->section->id,
-            'question_count' => 3,
-            'duration_minutes' => 30,
-            'passing_score' => 70,
-        ]);
+        $this->quiz = Quiz::factory()->mini(Skd::TWK, 3)->create(['duration_minutes' => 30]);
     }
 
     private function seedBank(int $count, int $correctIndex): void
     {
-        Question::factory()->count($count)->withOptions(4, correctIndex: $correctIndex)->create(['section_id' => $this->section->id]);
+        Question::factory()->count($count)->withOptions(correctIndex: $correctIndex)->create();
     }
 
     private function startAttempt(bool $begin = true): QuizAttempt
     {
-        $this->mahasiswa->completedMaterials()->syncWithoutDetaching([$this->material->id => ['completed_at' => now()]]);
-        $this->actingAs($this->mahasiswa)->post(route('kuis.start', $this->section))->assertRedirect();
-        $attempt = QuizAttempt::where('user_id', $this->mahasiswa->id)->latest('id')->firstOrFail();
+        $this->actingAs($this->peserta)->post(route('tryout.start', $this->quiz))->assertRedirect();
+        $attempt = QuizAttempt::where('user_id', $this->peserta->id)->latest('id')->firstOrFail();
 
         if ($begin) {
-            $token = $this->actingAs($this->mahasiswa)->postJson(route('kuis.begin', $attempt))->assertOk()->json('token');
+            $token = $this->actingAs($this->peserta)->postJson(route('tryout.begin', $attempt))->assertOk()->json('token');
             $this->withHeader('X-Quiz-Token', $token);
             // Seperti halaman pengerjaan: heartbeat pertama dikirim tepat setelah waktu dimulai.
-            $this->actingAs($this->mahasiswa)->postJson(route('kuis.presence', $attempt), ['state' => 'ping'])->assertOk();
+            $this->actingAs($this->peserta)->postJson(route('tryout.presence', $attempt), ['state' => 'ping'])->assertOk();
         }
 
         return $attempt->fresh();
@@ -77,7 +61,7 @@ class QuizAntiCheatTest extends TestCase
         $questionId = $attempt->question_order[$position];
         $correctId = Question::find($questionId)->options()->where('is_correct', true)->value('id');
 
-        return $this->actingAs($this->mahasiswa)->postJson(route('kuis.answer', $attempt), [
+        return $this->actingAs($this->peserta)->postJson(route('tryout.answer', $attempt), [
             'question' => $position,
             'option' => array_search($correctId, $attempt->option_order[$questionId], true),
         ]);
@@ -85,7 +69,7 @@ class QuizAntiCheatTest extends TestCase
 
     private function ping(QuizAttempt $attempt): TestResponse
     {
-        return $this->actingAs($this->mahasiswa)->postJson(route('kuis.presence', $attempt), ['state' => 'ping']);
+        return $this->actingAs($this->peserta)->postJson(route('tryout.presence', $attempt), ['state' => 'ping']);
     }
 
     // ---------- K-01: soal sebelum waktu berjalan ----------
@@ -97,13 +81,13 @@ class QuizAntiCheatTest extends TestCase
 
         $attempt = $this->startAttempt(begin: false);
 
-        $this->actingAs($this->mahasiswa)->get(route('kuis.attempt', $attempt))
+        $this->actingAs($this->peserta)->get(route('tryout.attempt', $attempt))
             ->assertOk()
             ->assertSee('Masuk layar penuh & mulai', false)
             ->assertDontSee('RAHASIA-SOAL')
             ->assertDontSee('Pilihan 0');
 
-        $this->actingAs($this->mahasiswa)->postJson(route('kuis.begin', $attempt))
+        $this->actingAs($this->peserta)->postJson(route('tryout.begin', $attempt))
             ->assertOk()
             ->assertJsonPath('answers', [null, null, null])
             ->assertSee('RAHASIA-SOAL');
@@ -132,9 +116,9 @@ class QuizAntiCheatTest extends TestCase
 
         $this->quiz->update(['status' => 'nonaktif']);
 
-        $this->actingAs($this->mahasiswa)->postJson(route('kuis.begin', $attempt))
+        $this->actingAs($this->peserta)->postJson(route('tryout.begin', $attempt))
             ->assertStatus(410)
-            ->assertJsonPath('redirect', route('kuis.show', $this->section));
+            ->assertJsonPath('redirect', route('tryout.show', $this->quiz));
 
         $this->assertModelMissing($attempt);
     }
@@ -143,18 +127,17 @@ class QuizAntiCheatTest extends TestCase
     {
         Storage::fake('local');
         Question::factory()->count(3)->withOptions()->create([
-            'section_id' => $this->section->id,
             'image_path' => UploadedFile::fake()->image('soal.png')->store('question-images', 'local'),
         ]);
 
         $attempt = $this->startAttempt(begin: false);
         $question = Question::find($attempt->question_order[0]);
 
-        $this->actingAs($this->mahasiswa)->get(route('soal.gambar', $question))->assertForbidden();
+        $this->actingAs($this->peserta)->get(route('soal.gambar', $question))->assertForbidden();
 
-        $this->actingAs($this->mahasiswa)->postJson(route('kuis.begin', $attempt))->assertOk();
+        $this->actingAs($this->peserta)->postJson(route('tryout.begin', $attempt))->assertOk();
 
-        $this->actingAs($this->mahasiswa)->get(route('soal.gambar', $question))->assertOk();
+        $this->actingAs($this->peserta)->get(route('soal.gambar', $question))->assertOk();
     }
 
     // ---------- K-02: ID opsi di DOM ----------
@@ -164,18 +147,18 @@ class QuizAntiCheatTest extends TestCase
         $this->seedBank(5, correctIndex: 0);
         $attempt = $this->startAttempt();
 
-        $html = $this->actingAs($this->mahasiswa)->get(route('kuis.attempt', $attempt))->getContent();
+        $html = $this->actingAs($this->peserta)->get(route('tryout.attempt', $attempt))->getContent();
         preg_match_all('/saveAnswer\((\d+), (\d+)\)/', $html, $matches, PREG_SET_ORDER);
 
         $pairs = array_map(fn (array $match) => [(int) $match[1], (int) $match[2]], $matches);
         $expected = [];
         foreach (range(0, 2) as $question) {
-            foreach (range(0, 3) as $option) {
+            foreach (range(0, Skd::OPTION_COUNT - 1) as $option) {
                 $expected[] = [$question, $option];
             }
         }
 
-        // Pasangan yang sama untuk setiap mahasiswa dan setiap urutan acak: tidak ada informasi tentang kunci.
+        // Pasangan yang sama untuk setiap peserta dan setiap urutan acak: tidak ada informasi tentang kunci.
         $this->assertEqualsCanonicalizing($expected, $pairs);
         $this->assertStringNotContainsString('questionIds', $html);
     }
@@ -189,70 +172,25 @@ class QuizAntiCheatTest extends TestCase
             $this->answerCorrectly($attempt, $position)->assertOk();
         }
 
-        $this->actingAs($this->mahasiswa)->postJson(route('kuis.answer', $attempt), ['question' => 3, 'option' => 0])->assertUnprocessable();
-        $this->actingAs($this->mahasiswa)->postJson(route('kuis.answer', $attempt), ['question' => 0, 'option' => 4])->assertUnprocessable();
+        $this->actingAs($this->peserta)->postJson(route('tryout.answer', $attempt), ['question' => 3, 'option' => 0])->assertUnprocessable();
+        $this->actingAs($this->peserta)->postJson(route('tryout.answer', $attempt), ['question' => 0, 'option' => Skd::OPTION_COUNT])->assertUnprocessable();
 
-        $this->actingAs($this->mahasiswa)->post(route('kuis.submit', $attempt));
-        $this->assertSame('100.00', $attempt->fresh()->score);
+        $this->actingAs($this->peserta)->post(route('tryout.submit', $attempt));
+        $this->assertSame(3 * Skd::CORRECT_POINTS, $attempt->fresh()->score);
     }
 
-    // ---------- T-01 & S-03: percobaan tumbal dan percobaan ulang ----------
-
-    public function test_t01_a_sacrificial_blank_attempt_does_not_hand_over_the_key_for_the_next_attempt(): void
-    {
-        $this->seedBank(3, correctIndex: 2);
-        Question::query()->update(['explanation' => 'PEMBAHASAN-SOAL']);
-
-        $first = $this->startAttempt();
-        $this->actingAs($this->mahasiswa)->post(route('kuis.submit', $first));
-        $resultPage = $this->actingAs($this->mahasiswa)->get(route('kuis.result', $first))
-            ->assertOk()
-            ->assertSee('setelah kamu')
-            ->assertDontSee('PEMBAHASAN-SOAL');
-        $learnedKeys = $this->keysFromResultPage($resultPage->getContent());
-
-        $this->assertSame([], $learnedKeys);
-
-        $this->travel(QuizAttempt::RETRY_COOLDOWN_MINUTES)->minutes();
-        $second = $this->startAttempt();
-        $this->actingAs($this->mahasiswa)->post(route('kuis.submit', $second));
-
-        $this->assertFalse($second->fresh()->is_passed);
-    }
-
-    public function test_t01_the_key_is_revealed_once_the_student_passes_or_runs_out_of_attempts(): void
-    {
-        $this->seedBank(3, correctIndex: 1);
-
-        $passed = $this->startAttempt();
-        foreach (range(0, 2) as $position) {
-            $this->answerCorrectly($passed, $position);
-        }
-        $this->actingAs($this->mahasiswa)->post(route('kuis.submit', $passed));
-
-        $this->actingAs($this->mahasiswa)->get(route('kuis.result', $passed))->assertOk()->assertSee('Kunci');
-
-        $other = User::factory()->mahasiswa()->create();
-
-        $this->enrollIn($other);
-        $this->mahasiswa = $other;
-        $this->quiz->update(['max_attempts' => 1]);
-        $failed = $this->startAttempt();
-        $this->actingAs($other)->post(route('kuis.submit', $failed));
-
-        $this->actingAs($other)->get(route('kuis.result', $failed))->assertOk()->assertSee('Kunci');
-    }
+    // ---------- S-03: percobaan ulang ----------
 
     public function test_s03_attempts_are_rate_limited_by_a_cooldown(): void
     {
         $this->seedBank(3, correctIndex: 0);
         $first = $this->startAttempt();
-        $this->actingAs($this->mahasiswa)->post(route('kuis.submit', $first));
+        $this->actingAs($this->peserta)->post(route('tryout.submit', $first));
 
-        $this->actingAs($this->mahasiswa)->post(route('kuis.start', $this->section))
-            ->assertRedirect(route('kuis.show', $this->section))
+        $this->actingAs($this->peserta)->post(route('tryout.start', $this->quiz))
+            ->assertRedirect(route('tryout.show', $this->quiz))
             ->assertSessionHas('error');
-        $this->actingAs($this->mahasiswa)->get(route('kuis.show', $this->section))->assertSee('Jeda antar percobaan');
+        $this->actingAs($this->peserta)->get(route('tryout.show', $this->quiz))->assertSee('Jeda antar percobaan');
         $this->assertSame(1, QuizAttempt::count());
 
         $this->travel(QuizAttempt::RETRY_COOLDOWN_MINUTES)->minutes();
@@ -290,13 +228,13 @@ class QuizAntiCheatTest extends TestCase
         $this->assertSame(300 - QuizAttempt::HEARTBEAT_SECONDS, $attempt->fresh()->unmonitored_seconds);
 
         // Jeda saat mahasiswa tercatat pergi tidak dihitung dua kali (sudah diatur aturan 60 detik).
-        $this->actingAs($this->mahasiswa)->postJson(route('kuis.presence', $attempt), ['state' => 'away', 'seq' => 1]);
+        $this->actingAs($this->peserta)->postJson(route('tryout.presence', $attempt), ['state' => 'away', 'seq' => 1]);
         $this->travel(50)->seconds();
-        $this->actingAs($this->mahasiswa)->postJson(route('kuis.presence', $attempt), ['state' => 'back', 'seq' => 2]);
+        $this->actingAs($this->peserta)->postJson(route('tryout.presence', $attempt), ['state' => 'back', 'seq' => 2]);
         $this->assertSame(300 - QuizAttempt::HEARTBEAT_SECONDS, $attempt->fresh()->unmonitored_seconds);
 
-        $this->actingAs($this->mahasiswa)->post(route('kuis.submit', $attempt));
-        $this->actingAs($this->lecturer())->get(route('kuis.result', $attempt))
+        $this->actingAs($this->peserta)->post(route('tryout.submit', $attempt));
+        $this->actingAs(User::factory()->superAdmin()->create())->get(route('tryout.result', $attempt))
             ->assertSee('detik tanpa sinyal kehadiran');
     }
 
@@ -304,11 +242,11 @@ class QuizAntiCheatTest extends TestCase
     {
         $this->seedBank(3, correctIndex: 0);
         $attempt = $this->startAttempt();
-        $presence = fn (string $state, int $seq) => $this->actingAs($this->mahasiswa)
-            ->postJson(route('kuis.presence', $attempt), ['state' => $state, 'seq' => $seq]);
+        $presence = fn (string $state, int $seq) => $this->actingAs($this->peserta)
+            ->postJson(route('tryout.presence', $attempt), ['state' => $state, 'seq' => $seq]);
 
         $presence('back', 9_000_000_000_000_000)->assertUnprocessable();
-        $this->actingAs($this->mahasiswa)->postJson(route('kuis.answer', $attempt), ['question' => 0, 'option' => 0, 'seq' => 9_000_000_000_000_000])
+        $this->actingAs($this->peserta)->postJson(route('tryout.answer', $attempt), ['question' => 0, 'option' => 0, 'seq' => 9_000_000_000_000_000])
             ->assertUnprocessable();
 
         $presence('away', now()->getTimestampMs())->assertOk();
@@ -325,10 +263,10 @@ class QuizAntiCheatTest extends TestCase
         $attempt = $this->startAttempt();
 
         foreach (range(1, 35) as $i) {
-            $this->actingAs($this->mahasiswa)->postJson(route('kuis.answer', $attempt), ['question' => 0, 'is_flagged' => $i % 2 === 0])->assertOk();
+            $this->actingAs($this->peserta)->postJson(route('tryout.answer', $attempt), ['question' => 0, 'is_flagged' => $i % 2 === 0])->assertOk();
         }
 
-        $this->actingAs($this->mahasiswa)->postJson(route('kuis.violation', $attempt))
+        $this->actingAs($this->peserta)->postJson(route('tryout.violation', $attempt))
             ->assertOk()
             ->assertJson(['violations' => 1]);
     }
@@ -345,8 +283,8 @@ class QuizAntiCheatTest extends TestCase
 
         $this->answerCorrectly($attempt, 0)->assertStatus(409)->assertJson(['device_conflict' => true]);
         $this->ping($attempt)->assertStatus(409);
-        $this->actingAs($this->mahasiswa)->postJson(route('kuis.violation', $attempt))->assertStatus(409);
-        $this->actingAs($this->mahasiswa)->post(route('kuis.submit', $attempt))->assertRedirect(route('kuis.attempt', $attempt));
+        $this->actingAs($this->peserta)->postJson(route('tryout.violation', $attempt))->assertStatus(409);
+        $this->actingAs($this->peserta)->post(route('tryout.submit', $attempt))->assertRedirect(route('tryout.attempt', $attempt));
 
         $this->withoutHeader('X-Quiz-Token');
         $this->answerCorrectly($attempt, 0)->assertStatus(409);
@@ -363,7 +301,7 @@ class QuizAntiCheatTest extends TestCase
         $attempt = $this->startAttempt();
         $oldToken = $this->defaultHeaders['X-Quiz-Token'];
 
-        $response = $this->actingAs($this->mahasiswa)->get(route('kuis.attempt', $attempt))->assertOk()->assertViewHas('reopened', true);
+        $response = $this->actingAs($this->peserta)->get(route('tryout.attempt', $attempt))->assertOk()->assertViewHas('reopened', true);
         $newToken = $response->viewData('token');
 
         $this->assertSame(1, $attempt->fresh()->violation_count);
@@ -382,14 +320,14 @@ class QuizAntiCheatTest extends TestCase
         $attempt = $this->startAttempt(begin: false);
 
         // Respons pertama hilang di jaringan: mengulang sesaat kemudian tetap dilayani.
-        $this->actingAs($this->mahasiswa)->postJson(route('kuis.begin', $attempt))->assertOk();
-        $retry = $this->actingAs($this->mahasiswa)->postJson(route('kuis.begin', $attempt))->assertOk()->json('token');
+        $this->actingAs($this->peserta)->postJson(route('tryout.begin', $attempt))->assertOk();
+        $retry = $this->actingAs($this->peserta)->postJson(route('tryout.begin', $attempt))->assertOk()->json('token');
 
         $this->withHeader('X-Quiz-Token', $retry);
         $this->ping($attempt)->assertOk();
 
         // Setelah halaman aktif mengirim heartbeat, `begin` dari perangkat lain tidak lagi memberi token.
-        $this->actingAs($this->mahasiswa)->postJson(route('kuis.begin', $attempt))->assertStatus(409)->assertJsonMissingPath('token');
+        $this->actingAs($this->peserta)->postJson(route('tryout.begin', $attempt))->assertStatus(409)->assertJsonMissingPath('token');
     }
 
     // ---------- R-01: jawaban setelah dinilai ----------
@@ -398,7 +336,7 @@ class QuizAntiCheatTest extends TestCase
     {
         $this->seedBank(3, correctIndex: 0);
         $attempt = $this->startAttempt();
-        $this->actingAs($this->mahasiswa)->post(route('kuis.submit', $attempt));
+        $this->actingAs($this->peserta)->post(route('tryout.submit', $attempt));
 
         $this->answerCorrectly($attempt, 0)->assertUnprocessable()->assertJson(['finished' => true]);
 
@@ -406,40 +344,5 @@ class QuizAntiCheatTest extends TestCase
             'quiz_attempt_id' => $attempt->id,
             'question_option_id' => Question::find($attempt->question_order[0])->options()->where('is_correct', true)->value('id'),
         ]);
-    }
-
-    /**
-     * Ambil pasangan teks soal => teks kunci dari halaman hasil, seperti yang dilakukan mahasiswa.
-     *
-     * @return array<string, string>
-     */
-    private function keysFromResultPage(string $html): array
-    {
-        $dom = new DOMDocument;
-        @$dom->loadHTML('<?xml encoding="UTF-8">'.$html);
-        $xpath = new DOMXPath($dom);
-        $keys = [];
-
-        foreach ($xpath->query('//section[@aria-labelledby="review-heading"]//ol/li') as $item) {
-            $questionText = trim($xpath->query('.//div[contains(@class,"py-5")]/p', $item)->item(0)?->textContent ?? '');
-            $keyOption = $xpath->query('.//ul/li[span[normalize-space()="Kunci"]]/span[contains(@class,"flex-1")]', $item)->item(0);
-
-            if ($questionText !== '' && $keyOption) {
-                $keys[$questionText] = trim($keyOption->textContent);
-            }
-        }
-
-        return $keys;
-    }
-
-    /**
-     * Dosen pengampu mata kuliah kuis ini.
-     */
-    private function lecturer(): User
-    {
-        $dosen = User::factory()->dosen()->create();
-        $this->assignLecturer($dosen, $this->section->course);
-
-        return $dosen;
     }
 }

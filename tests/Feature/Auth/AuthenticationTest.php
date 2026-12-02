@@ -76,20 +76,14 @@ class AuthenticationTest extends TestCase
         $response->assertSessionHasErrors('code');
     }
 
-    public function test_users_can_authenticate_using_nim(): void
+    public function test_pending_users_cannot_log_in_until_approved(): void
     {
-        Mail::fake();
+        $user = User::factory()->pending()->create();
 
-        User::factory()->create(['nim' => '07352211001']);
-
-        $response = $this->post('/login', [
-            'email' => '07352211001',
-            'password' => 'password',
-        ]);
+        $this->post('/login', ['email' => $user->email, 'password' => 'password'])
+            ->assertSessionHasErrors(['email' => 'Akunmu masih menunggu persetujuan admin Tongkrongan IT.']);
 
         $this->assertGuest();
-        $response->assertRedirect(route('login.otp'));
-        Mail::assertSent(LoginOtpMail::class);
     }
 
     public function test_otp_step_is_skipped_when_dev_skip_otp_flag_is_enabled(): void

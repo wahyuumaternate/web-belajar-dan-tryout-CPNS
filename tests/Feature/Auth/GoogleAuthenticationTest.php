@@ -29,7 +29,7 @@ class GoogleAuthenticationTest extends TestCase
         $response->assertRedirect();
     }
 
-    public function test_a_new_user_is_created_and_assigned_the_peserta_role_on_first_google_login(): void
+    public function test_a_new_google_user_becomes_a_pending_peserta_awaiting_approval(): void
     {
         Socialite::fake('google', SocialiteUser::fake([
             'id' => 'google-123',
@@ -39,18 +39,20 @@ class GoogleAuthenticationTest extends TestCase
 
         $response = $this->get(route('auth.google.callback'));
 
-        $response->assertRedirect(route('dashboard', absolute: false));
-        $this->assertAuthenticated();
+        // Pendaftaran tertutup: akun baru menunggu persetujuan super admin.
+        $response->assertRedirect(route('login'));
+        $this->assertGuest();
 
         $user = User::where('email', 'peserta.google@example.com')->firstOrFail();
         $this->assertSame('google-123', $user->google_id);
-        $this->assertTrue($user->hasRole('mahasiswa'));
+        $this->assertTrue($user->hasRole('peserta'));
+        $this->assertSame('menunggu', $user->status);
     }
 
     public function test_an_existing_user_with_matching_email_is_linked_by_google_id_instead_of_duplicated(): void
     {
         $existing = User::factory()->create(['email' => 'peserta.google@example.com']);
-        $existing->assignRole('mahasiswa');
+        $existing->assignRole('peserta');
 
         Socialite::fake('google', SocialiteUser::fake([
             'id' => 'google-123',
