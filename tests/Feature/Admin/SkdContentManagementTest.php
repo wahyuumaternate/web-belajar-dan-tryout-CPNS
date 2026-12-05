@@ -59,6 +59,38 @@ class SkdContentManagementTest extends TestCase
         $this->assertSame([Skd::TWK => 60, Skd::TIU => 60, Skd::TKP => 160], SkdThreshold::current());
     }
 
+    public function test_threshold_page_marks_the_active_year_and_explains_each_value(): void
+    {
+        $year = now()->year;
+        SkdThreshold::create(['year' => $year - 1, 'twk' => 60, 'tiu' => 60, 'tkp' => 160]);
+        SkdThreshold::create(['year' => $year, 'twk' => 65, 'tiu' => 80, 'tkp' => 166, 'legal_basis' => 'PermenPANRB uji']);
+        SkdThreshold::create(['year' => $year + 1, 'twk' => 70, 'tiu' => 85, 'tkp' => 170]);
+
+        $this->actingAs($this->admin)->get(route('admin.thresholds.index'))
+            ->assertOk()
+            ->assertSee('threshold-form', false)
+            ->assertSee('Tahun seleksi '.$year)
+            ->assertSee('Minimal 13 dari 30 soal benar')
+            ->assertSee('Minimal 16 dari 35 soal benar')
+            ->assertSee('Rata-rata 3,7 poin per soal')
+            ->assertSeeInOrder([(string) ($year + 1), 'Akan datang', (string) $year, 'Berlaku', (string) ($year - 1), 'Riwayat']);
+    }
+
+    public function test_threshold_form_reopens_with_the_last_input_after_a_validation_error(): void
+    {
+        $this->actingAs($this->admin)
+            ->from(route('admin.thresholds.index'))
+            ->followingRedirects()
+            ->post(route('admin.thresholds.store'), [
+                '_modal_threshold' => 'baru', 'year' => now()->year, 'twk' => 151, 'tiu' => 80, 'tkp' => 166, 'legal_basis' => 'Draf uji',
+            ])
+            ->assertOk()
+            ->assertSee('show: true', false)
+            ->assertSee('Draf uji', false);
+
+        $this->assertSame(0, SkdThreshold::count());
+    }
+
     public function test_admin_manages_agency_quota_applicants_and_submissions(): void
     {
         $payload = ['name' => 'Pemerintah Kota Ternate', 'quota' => 120, 'applicant_count' => 2100, 'is_active' => 1];

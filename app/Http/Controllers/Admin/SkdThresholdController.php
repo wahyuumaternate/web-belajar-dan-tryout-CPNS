@@ -20,8 +20,10 @@ class SkdThresholdController extends Controller
     {
         return view('admin.thresholds.index', [
             'thresholds' => SkdThreshold::orderByDesc('year')->get(),
+            'active' => SkdThreshold::active(),
             'current' => SkdThreshold::current(),
             'defaults' => Skd::DEFAULT_THRESHOLDS,
+            'maxScores' => collect(Skd::STANDARD_COMPOSITION)->map(fn (int $count, string $category) => Skd::maxScore($category, $count))->all(),
         ]);
     }
 

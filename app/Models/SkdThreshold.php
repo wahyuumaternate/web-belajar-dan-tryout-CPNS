@@ -27,14 +27,23 @@ class SkdThreshold extends Model
     }
 
     /**
-     * Ambang batas yang berlaku: tahun terbaru yang tidak melewati tahun berjalan, atau bawaan PRD bila belum ada.
+     * Baris yang berlaku: tahun terbaru yang tidak melewati tahun berjalan, atau tahun paling awal bila semuanya
+     * untuk tahun mendatang. Null bila admin belum menetapkan ambang batas.
+     */
+    public static function active(): ?self
+    {
+        return static::where('year', '<=', now()->year)->orderByDesc('year')->first()
+            ?? static::orderBy('year')->first();
+    }
+
+    /**
+     * Ambang batas yang berlaku, atau bawaan PRD bila belum ada.
      *
      * @return array<string, int>
      */
     public static function current(): array
     {
-        $threshold = static::where('year', '<=', now()->year)->orderByDesc('year')->first()
-            ?? static::orderBy('year')->first();
+        $threshold = static::active();
 
         if ($threshold === null) {
             return Skd::DEFAULT_THRESHOLDS;
