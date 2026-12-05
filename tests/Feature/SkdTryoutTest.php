@@ -43,6 +43,38 @@ class SkdTryoutTest extends TestCase
         );
     }
 
+    public function test_answer_keys_spread_evenly_over_a_to_e_without_repeating_letters(): void
+    {
+        Question::query()->delete();
+        // Bank terburuk: kunci TWK selalu A dan opsi 5 poin TKP selalu A.
+        foreach ([Skd::TWK, Skd::TKP] as $category) {
+            Question::factory()->count(10)->category($category)->withOptions(correctIndex: 0)->create();
+        }
+        $quiz = Quiz::factory()->create(['twk_count' => 10, 'tiu_count' => 0, 'tkp_count' => 10]);
+
+        $attempt = app(QuizAttemptService::class)->start($quiz, User::factory()->peserta()->create());
+
+        $questions = Question::with('options')->findMany($attempt->question_order)->keyBy('id');
+        $letters = array_map(function (int $id) use ($attempt, $questions) {
+            $question = $questions[$id];
+            $key = $question->usesOptionPoints()
+                ? $question->options->firstWhere('points', Skd::TKP_MAX_POINTS)
+                : $question->options->firstWhere('is_correct', true);
+
+            return chr(65 + array_search($key->id, $attempt->option_order[$id], true));
+        }, $attempt->question_order);
+
+        foreach (array_chunk($letters, 10) as $subtest) {
+            $this->assertSame(['A' => 2, 'B' => 2, 'C' => 2, 'D' => 2, 'E' => 2], collect($subtest)->countBy()->sortKeys()->all());
+        }
+        for ($i = 1; $i < count($letters); $i++) {
+            $this->assertNotSame($letters[$i - 1], $letters[$i], 'Kunci soal '.$i.' dan '.($i + 1).' sama: '.implode('', $letters));
+        }
+        foreach ($attempt->question_order as $id) {
+            $this->assertEqualsCanonicalizing($questions[$id]->options->pluck('id')->all(), $attempt->option_order[$id]);
+        }
+    }
+
     public function test_random_mode_balances_difficulty_when_the_bank_allows(): void
     {
         Question::query()->delete();

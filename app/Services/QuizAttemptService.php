@@ -7,6 +7,7 @@ use App\Models\QuestionOption;
 use App\Models\Quiz;
 use App\Models\QuizAttempt;
 use App\Models\User;
+use App\Support\AnswerKeySequence;
 use App\Support\Skd;
 use DomainException;
 use Illuminate\Support\Facades\DB;
@@ -56,7 +57,7 @@ class QuizAttemptService
                 'total_questions' => count($questionIds),
                 'duration_minutes' => $quiz->duration_minutes,
                 'question_order' => $questionIds,
-                'option_order' => $this->shuffledOptionOrder($questionIds),
+                'option_order' => $this->balancedOptionOrder($questionIds),
                 // Waktu belum berjalan sampai peserta menekan "Masuk layar penuh & mulai" (lihat begin()).
                 'started_at' => null,
             ]);
@@ -397,15 +398,60 @@ class QuizAttemptService
     }
 
     /**
-     * @param  list<int>  $questionIds
+     * Urutan pilihan setiap soal pada percobaan. Kunci jawaban ditempatkan mengikuti {@see AnswerKeySequence} per
+     * subtes: merata di A–E, tidak pernah sama dengan soal sebelumnya, dan berbeda untuk setiap percobaan.
+     * Pilihan lain diacak di posisi yang tersisa; isi dan kebenaran jawaban tidak berubah.
+     *
+     * @param  list<int>  $questionIds  urutan soal pada percobaan, berkelompok per subtes
      * @return array<int, list<int>>
      */
-    private function shuffledOptionOrder(array $questionIds): array
+    private function balancedOptionOrder(array $questionIds): array
     {
-        return QuestionOption::whereIn('question_id', $questionIds)
-            ->get(['id', 'question_id'])
-            ->groupBy('question_id')
-            ->map(fn ($options) => $options->pluck('id')->shuffle()->values()->all())
-            ->all();
+        $questions = Question::whereIn('id', $questionIds)
+            ->with('options:id,question_id,is_correct,points')
+            ->get(['id', 'category'])
+            ->keyBy('id');
+
+        $order = [];
+        $previous = null;
+
+        foreach (collect($questionIds)->groupBy(fn (int $id) => $questions[$id]->category) as $subtestIds) {
+            $keyIds = $subtestIds
+                ->mapWithKeys(fn (int $id) => [$id => $this->answerKeyId($questions[$id])])
+                ->filter(fn (?int $keyId, int $id) => $keyId !== null && $questions[$id]->options->count() === Skd::OPTION_COUNT);
+
+            $positions = array_combine(
+                $keyIds->keys()->all(),
+                AnswerKeySequence::generate($keyIds->count(), Skd::OPTION_COUNT, $previous)
+            );
+
+            foreach ($subtestIds as $id) {
+                $optionIds = $questions[$id]->options->pluck('id')->shuffle()->values()->all();
+
+                if (isset($positions[$id])) {
+                    $optionIds = array_values(array_diff($optionIds, [$keyIds[$id]]));
+                    array_splice($optionIds, $positions[$id], 0, [$keyIds[$id]]);
+                    $previous = $positions[$id];
+                }
+
+                $order[$id] = $optionIds;
+            }
+        }
+
+        return $order;
+    }
+
+    /**
+     * Pilihan kunci soal: pilihan benar (TWK/TIU) atau pilihan berpoin tertinggi (TKP). Null bila belum ada kunci.
+     */
+    private function answerKeyId(Question $question): ?int
+    {
+        if ($question->usesOptionPoints()) {
+            $best = $question->options->sortByDesc('points')->first();
+
+            return $best !== null && $best->points > 0 ? $best->id : null;
+        }
+
+        return $question->options->firstWhere('is_correct', true)?->id;
     }
 }
