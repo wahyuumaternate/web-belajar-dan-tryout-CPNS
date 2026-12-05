@@ -27,7 +27,7 @@ class SidebarLinksTest extends TestCase
         $html = $this->actingAs(User::factory()->superAdmin()->create())->get(route('dashboard'))->assertOk()->getContent();
 
         foreach ([
-            'admin.reports.index', 'admin.questions.index', 'admin.quizzes.index', 'admin.thresholds.index',
+            'admin.reports.index', 'leaderboard', 'admin.questions.index', 'admin.quizzes.index', 'admin.thresholds.index',
             'admin.materi-belajar.index', 'admin.agencies.index', 'admin.announcements.index', 'admin.faqs.index',
             'admin.cs-contacts.index', 'admin.users.index',
         ] as $route) {

@@ -94,6 +94,23 @@ class LeaderboardAndAgencyTest extends TestCase
         $this->assertNull($results->rankOf(QuizAttempt::where('user_id', $citra->id)->where('is_official', false)->firstOrFail()));
     }
 
+    public function test_super_admin_can_view_the_leaderboard_without_personal_figures(): void
+    {
+        $quiz = Quiz::factory()->create();
+        $peserta = User::factory()->peserta()->create(['name' => 'Budi Teratas']);
+        QuizAttempt::factory()->create(['quiz_id' => $quiz->id, 'user_id' => $peserta->id]);
+        $admin = User::factory()->superAdmin()->create();
+
+        $this->actingAs($admin)->get(route('leaderboard', ['tryout' => $quiz->slug]))
+            ->assertOk()
+            ->assertSee('Budi Teratas')
+            ->assertDontSee('Peringkatmu')
+            ->assertDontSee('Nilai resmimu')
+            ->assertDontSee(route('leaderboard.anonymity'));
+
+        $this->actingAs($admin)->put(route('leaderboard.anonymity'), ['anonymous' => 1])->assertForbidden();
+    }
+
     public function test_leaderboard_never_exposes_nik_or_birth_date(): void
     {
         $quiz = Quiz::factory()->create();

@@ -37,6 +37,7 @@
             ['label' => 'Ruang admin', 'items' => [
                 $item('dashboard', 'Dashboard', route('dashboard'), 'grid'),
                 $item('laporan', 'Laporan', route('admin.reports.index'), 'chart'),
+                $item('peringkat', 'Leaderboard', route('leaderboard'), 'trophy'),
             ]],
             ['label' => 'Tryout & soal', 'items' => [
                 $item('bank-soal', 'Bank soal', route('admin.questions.index'), 'clipboard'),

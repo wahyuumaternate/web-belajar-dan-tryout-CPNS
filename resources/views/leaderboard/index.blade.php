@@ -11,8 +11,10 @@
 
     <x-dashboard.page-hero badge="Percobaan resmi saja" title="Leaderboard" :subtitle="$quiz ? $quiz->title.($agency ? ' · pengincar '.$agency->name : ' · nasional') : 'Belum ada tryout.'">
         @if ($quiz)
-            <x-dashboard.hero-figure label="Peringkatmu" :value="$myRank ? '#'.$myRank['rank'] : '—'" :hint="$myRank ? 'dari '.$myRank['total'].' peserta' : 'Kerjakan tryout ini dulu'" />
-            <x-dashboard.hero-figure label="Nilai resmimu" :value="$myAttempt?->score ?? '—'" :hint="$myAttempt ? $myAttempt->resultLabel() : null" />
+            @if ($me->isPeserta())
+                <x-dashboard.hero-figure label="Peringkatmu" :value="$myRank ? '#'.$myRank['rank'] : '—'" :hint="$myRank ? 'dari '.$myRank['total'].' peserta' : 'Kerjakan tryout ini dulu'" />
+                <x-dashboard.hero-figure label="Nilai resmimu" :value="$myAttempt?->score ?? '—'" :hint="$myAttempt ? $myAttempt->resultLabel() : null" />
+            @endif
             <x-dashboard.hero-figure label="Peserta" :value="$totalOfficial" />
             <x-dashboard.hero-figure label="Nilai tertinggi" :value="$podium->first()?->score ?? '—'" />
         @endif
@@ -163,7 +165,7 @@
                                 </td>
                             </tr>
                         @empty
-                            <tr><td colspan="7" class="p-0"><x-dashboard.empty-state title="Belum ada percobaan resmi." message="Jadilah yang pertama mengerjakan tryout ini." /></td></tr>
+                            <tr><td colspan="7" class="p-0"><x-dashboard.empty-state title="Belum ada percobaan resmi." :message="$me->isPeserta() ? 'Jadilah yang pertama mengerjakan tryout ini.' : 'Peringkat muncul setelah peserta menyelesaikan percobaan resmi tryout ini.'" /></td></tr>
                         @endforelse
                     </tbody>
                 </table>
