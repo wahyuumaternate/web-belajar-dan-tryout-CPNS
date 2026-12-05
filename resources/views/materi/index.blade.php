@@ -20,7 +20,7 @@
     <x-dashboard.page-heading title="Materi Belajar" subtitle="Ringkasan konsep dan trik per subkategori sesuai kisi-kisi SKD." />
 
     {{-- Pilihan subtes --}}
-    <nav class="grid gap-3 sm:grid-cols-3" aria-label="Subtes">
+    <nav class="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Subtes">
         @foreach (\App\Support\Skd::CATEGORIES as $key => $label)
             @php
                 $isActive = $category === $key;
@@ -28,7 +28,7 @@
                 $doneCount = (int) ($completedCounts[$key] ?? 0);
             @endphp
             <a href="{{ route('materi.index', ['subtes' => $key]) }}" @if ($isActive) aria-current="page" @endif
-               class="group flex items-center gap-4 rounded-2xl border p-4 transition {{ $isActive ? 'border-[#1E3A8A] bg-[#1E3A8A] text-white shadow-lg shadow-navy-900/20' : 'border-slate-200 bg-white text-slate-900 hover:border-navy-200 hover:shadow-sm' }}">
+               class="group flex min-w-0 items-center gap-4 rounded-2xl border p-4 transition {{ $isActive ? 'border-[#1E3A8A] bg-[#1E3A8A] text-white shadow-lg shadow-navy-900/20' : 'border-slate-200 bg-white text-slate-900 hover:border-navy-200 hover:shadow-sm' }}">
                 <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-sm font-extrabold {{ $isActive ? 'bg-white/15 text-white' : 'bg-navy-50 text-navy-700' }}">{{ $label }}</span>
                 <span class="min-w-0">
                     <span class="block truncate font-bold">{{ \App\Support\Skd::CATEGORY_NAMES[$key] }}</span>
@@ -60,13 +60,13 @@
             <x-dashboard.empty-state icon="book" title="Belum ada materi {{ \App\Support\Skd::categoryLabel($category) }}." message="Materi baru akan muncul di sini setelah admin mempublikasikannya." />
         </div>
     @else
-        <div class="mt-6 grid gap-6 lg:grid-cols-2">
+        <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
             @foreach ($filled as $subcategory => $label)
                 @php
                     $items = $materials->get($subcategory);
                     $doneHere = $items->filter(fn ($material) => in_array($material->id, $completedIds, true))->count();
                 @endphp
-                <section class="flex flex-col rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-200/60">
+                <section class="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-200/60">
                     <header class="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
                         <h2 class="font-extrabold tracking-tight text-slate-900">{{ $label }}</h2>
                         <span class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold {{ $doneHere === $items->count() ? 'bg-success-50 text-success-600' : 'bg-slate-100 text-slate-600' }}">{{ $doneHere }}/{{ $items->count() }} selesai</span>

@@ -1,7 +1,7 @@
 <x-layouts.dashboard active="peringkat" title="Leaderboard">
 
     @php
-        $selectClass = 'rounded-lg border border-slate-300 bg-white pl-3 pr-9 py-2.5 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-navy-500/20 focus:border-navy-500';
+        $selectClass = 'block w-full min-w-0 truncate rounded-lg border border-slate-300 bg-white pl-3 pr-9 py-2.5 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-navy-500/20 focus:border-navy-500 sm:w-auto sm:max-w-sm';
         $me = auth()->user();
         $displayName = fn ($entry) => $entry->user_id === $me->id ? $entry->user->name : $entry->user->leaderboardName();
         $isHidden = fn ($entry) => $entry->user->leaderboard_anonymous && $entry->user_id !== $me->id;
@@ -19,7 +19,7 @@
     </x-dashboard.page-hero>
 
     @if ($quiz)
-        <form method="GET" class="mt-6 flex flex-wrap gap-3">
+        <form method="GET" class="mt-6 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap">
             <label class="sr-only" for="tryout">Tryout</label>
             <select id="tryout" name="tryout" onchange="this.form.submit()" class="{{ $selectClass }}">
                 @foreach ($quizzes as $item)
@@ -103,13 +103,13 @@
                 <table class="w-full text-left text-sm">
                     <thead class="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
                         <tr>
-                            <th class="w-16 px-5 py-3.5">#</th>
-                            <th class="px-5 py-3.5">Peserta</th>
-                            <th class="px-5 py-3.5 text-right">TWK</th>
-                            <th class="px-5 py-3.5 text-right">TIU</th>
-                            <th class="px-5 py-3.5 text-right">TKP</th>
-                            <th class="px-5 py-3.5 text-right">Total</th>
-                            <th class="px-5 py-3.5">Status</th>
+                            <th class="w-12 px-3 py-3.5 sm:w-16 sm:px-5">#</th>
+                            <th class="px-3 py-3.5 sm:px-5">Peserta</th>
+                            <th class="hidden px-5 py-3.5 text-right sm:table-cell">TWK</th>
+                            <th class="hidden px-5 py-3.5 text-right sm:table-cell">TIU</th>
+                            <th class="hidden px-5 py-3.5 text-right sm:table-cell">TKP</th>
+                            <th class="px-3 py-3.5 text-right sm:px-5">Total</th>
+                            <th class="hidden px-5 py-3.5 sm:table-cell">Status</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -121,7 +121,7 @@
                                 $name = $displayName($entry);
                             @endphp
                             <tr @class(['bg-sky-50/70' => $isMe, 'hover:bg-slate-50/70' => ! $isMe])>
-                                <td class="px-5 py-3.5">
+                                <td class="px-3 py-3.5 sm:px-5">
                                     <span @class([
                                         'inline-flex h-8 w-8 items-center justify-center rounded-lg text-sm font-extrabold tabular-nums',
                                         'bg-amber-100 text-amber-800' => $rank === 1,
@@ -130,8 +130,8 @@
                                         'text-slate-500' => $rank > 3,
                                     ])>{{ $rank }}</span>
                                 </td>
-                                <td class="px-5 py-3.5">
-                                    <div class="flex items-center gap-3">
+                                <td class="min-w-0 px-3 py-3.5 sm:px-5">
+                                    <div class="flex min-w-0 items-center gap-3">
                                         <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold {{ $hidden && ! $isMe ? 'bg-slate-800 text-white' : 'bg-navy-50 text-navy-700' }}">{{ $hidden && ! $isMe ? '?' : $initials($name) }}</span>
                                         <div class="min-w-0">
                                             <p class="font-semibold {{ $hidden && ! $isMe ? 'italic text-slate-500' : 'text-slate-900' }}">
@@ -139,14 +139,24 @@
                                                 @if ($isMe)<span class="text-xs font-normal not-italic text-sky-700">(kamu{{ $hidden ? ', tampil anonim' : '' }})</span>@endif
                                             </p>
                                             <p class="text-xs text-slate-500">{{ $hidden && ! $isMe ? '—' : ($entry->user->province ?? '—') }}</p>
+                                            <p class="mt-0.5 text-[11px] tabular-nums text-slate-500 sm:hidden">
+                                                @foreach (['twk' => 'TWK', 'tiu' => 'TIU', 'tkp' => 'TKP'] as $category => $label)
+                                                    @if ($entry->scoreFor($category) !== null)<span class="{{ $entry->passesSubtest($category) === false ? 'text-danger-600' : '' }}">{{ $label }} {{ $entry->scoreFor($category) }}</span>@if (! $loop->last) · @endif @endif
+                                                @endforeach
+                                            </p>
                                         </div>
                                     </div>
                                 </td>
                                 @foreach (['twk', 'tiu', 'tkp'] as $category)
-                                    <td class="px-5 py-3.5 text-right tabular-nums {{ $entry->passesSubtest($category) === false ? 'text-danger-600' : 'text-slate-700' }}">{{ $entry->scoreFor($category) ?? '—' }}</td>
+                                    <td class="hidden px-5 py-3.5 text-right tabular-nums sm:table-cell {{ $entry->passesSubtest($category) === false ? 'text-danger-600' : 'text-slate-700' }}">{{ $entry->scoreFor($category) ?? '—' }}</td>
                                 @endforeach
-                                <td class="px-5 py-3.5 text-right text-base font-extrabold tabular-nums text-slate-900">{{ $entry->score }}</td>
-                                <td class="px-5 py-3.5">
+                                <td class="px-3 py-3.5 text-right sm:px-5">
+                                    <span class="text-base font-extrabold tabular-nums text-slate-900">{{ $entry->score }}</span>
+                                    @if ($entry->is_passed !== null)
+                                        <span class="mt-0.5 block text-[10px] font-bold sm:hidden {{ $entry->is_passed ? 'text-success-600' : 'text-slate-500' }}">{{ $entry->is_passed ? 'Lolos' : 'Belum' }}</span>
+                                    @endif
+                                </td>
+                                <td class="hidden px-5 py-3.5 sm:table-cell">
                                     @if ($entry->is_passed !== null)
                                         <span class="rounded-full px-2.5 py-0.5 text-xs font-bold {{ $entry->is_passed ? 'bg-success-50 text-success-600' : 'bg-slate-100 text-slate-600' }}">{{ $entry->is_passed ? 'Lolos' : 'Belum' }}</span>
                                     @endif
