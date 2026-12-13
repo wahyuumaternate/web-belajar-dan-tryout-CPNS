@@ -42,6 +42,7 @@
             ['label' => 'Tryout & soal', 'items' => [
                 $item('bank-soal', 'Bank soal', route('admin.questions.index'), 'clipboard'),
                 $item('tryout-admin', 'Tryout', route('admin.quizzes.index'), 'monitor'),
+                $item('log-tryout', 'Log tryout', route('admin.tryout-logs.index'), 'file-check'),
                 $item('ambang-batas', 'Ambang batas', route('admin.thresholds.index'), 'gauge'),
             ]],
             ['label' => 'Konten', 'items' => [

@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\QuestionController;
 use App\Http\Controllers\Admin\QuizController as AdminQuizController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\SkdThresholdController;
+use App\Http\Controllers\Admin\TryoutLogController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AgencyController;
 use App\Http\Controllers\AnnouncementController;
@@ -110,6 +111,7 @@ Route::prefix('dashboard')->middleware(EnsureUserIsActive::class)->group(functio
             ->except(['show']);
         Route::get('tryout/{quiz}/soal', [AdminQuizController::class, 'questions'])->name('quizzes.questions');
         Route::put('tryout/{quiz}/soal', [AdminQuizController::class, 'updateQuestions'])->name('quizzes.questions.update');
+        Route::get('log-tryout', [TryoutLogController::class, 'index'])->name('tryout-logs.index');
 
         Route::resource('materi-belajar', AdminLearningMaterialController::class)
             ->parameters(['materi-belajar' => 'material'])

@@ -287,6 +287,27 @@ class QuizAttempt extends Model
         return array_values(array_filter(array_keys(Skd::CATEGORIES), fn (string $category) => $this->scoreFor($category) !== null));
     }
 
+    /**
+     * Keadaan pengawasan percobaan untuk log tryout admin.
+     *
+     * @return array{label: string, tone: string}
+     */
+    public function monitoringState(): array
+    {
+        return match (true) {
+            $this->isFinished() => match ($this->submit_reason) {
+                self::SUBMIT_TIMEOUT => ['label' => 'Selesai · waktu habis', 'tone' => 'amber'],
+                self::SUBMIT_VIOLATION => ['label' => 'Selesai · pelanggaran', 'tone' => 'danger'],
+                default => ['label' => 'Selesai', 'tone' => 'success'],
+            },
+            ! $this->hasBegun() => ['label' => 'Belum mulai', 'tone' => 'neutral'],
+            $this->isExpired() => ['label' => 'Waktu habis, menunggu dinilai', 'tone' => 'amber'],
+            $this->left_at !== null => ['label' => 'Di luar halaman', 'tone' => 'danger'],
+            $this->isHeartbeatStale() => ['label' => 'Tanpa sinyal', 'tone' => 'amber'],
+            default => ['label' => 'Sedang mengerjakan', 'tone' => 'navy'],
+        };
+    }
+
     public function attemptTypeLabel(): string
     {
         return $this->is_official ? 'Resmi' : 'Latihan';

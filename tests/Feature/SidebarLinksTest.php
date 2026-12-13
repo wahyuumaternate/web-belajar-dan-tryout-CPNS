@@ -29,7 +29,7 @@ class SidebarLinksTest extends TestCase
         foreach ([
             'admin.reports.index', 'leaderboard', 'admin.questions.index', 'admin.quizzes.index', 'admin.thresholds.index',
             'admin.materi-belajar.index', 'admin.agencies.index', 'admin.announcements.index', 'admin.faqs.index',
-            'admin.cs-contacts.index', 'admin.users.index',
+            'admin.cs-contacts.index', 'admin.users.index', 'admin.tryout-logs.index',
         ] as $route) {
             $this->assertStringContainsString(route($route), $html, $route);
         }
