@@ -147,4 +147,22 @@ class LeaderboardAndAgencyTest extends TestCase
         $this->actingAs($hidden)->put(route('leaderboard.anonymity'), ['anonymous' => 0]);
         $this->actingAs($viewer)->get(route('leaderboard'))->assertSee('Rahasia Sekali');
     }
+
+    public function test_leaderboard_shows_profile_photos_except_for_anonymous_participants(): void
+    {
+        $quiz = Quiz::factory()->create();
+        $withPhoto = User::factory()->peserta()->create(['photo_path' => 'profile-photos/terlihat.jpg']);
+        $anonymous = User::factory()->peserta()->create(['photo_path' => 'profile-photos/rahasia.jpg', 'leaderboard_anonymous' => true]);
+        $viewer = User::factory()->peserta()->create();
+        QuizAttempt::factory()->create(['quiz_id' => $quiz->id, 'user_id' => $withPhoto->id]);
+        QuizAttempt::factory()->create(['quiz_id' => $quiz->id, 'user_id' => $anonymous->id]);
+
+        $this->actingAs($viewer)->get(route('leaderboard'))
+            ->assertOk()
+            ->assertSee($withPhoto->photoUrl(), false)
+            ->assertDontSee($anonymous->photoUrl(), false);
+
+        // Peserta anonim tetap melihat fotonya sendiri.
+        $this->actingAs($anonymous)->get(route('leaderboard'))->assertSee($anonymous->photoUrl(), false);
+    }
 }

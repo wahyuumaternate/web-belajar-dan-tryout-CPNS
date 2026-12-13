@@ -86,8 +86,14 @@
                             $name = $displayName($entry);
                         @endphp
                         <li class="{{ $order }} flex flex-col items-center text-center">
-                            <span class="flex h-12 w-12 items-center justify-center rounded-full text-sm font-extrabold ring-4 ring-white sm:h-14 sm:w-14 {{ $isHidden($entry) ? 'bg-slate-800 text-white' : 'bg-navy-50 text-navy-700' }} {{ $entry->user_id === $me->id ? 'outline outline-2 outline-sky-500' : '' }}">
-                                {{ $isHidden($entry) ? '?' : $initials($name) }}
+                            <span class="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full text-sm font-extrabold ring-4 ring-white sm:h-14 sm:w-14 {{ $isHidden($entry) ? 'bg-slate-800 text-white' : 'bg-navy-50 text-navy-700' }} {{ $entry->user_id === $me->id ? 'outline outline-2 outline-sky-500' : '' }}">
+                                @if ($isHidden($entry))
+                                    ?
+                                @elseif ($entry->user->photoUrl())
+                                    <img src="{{ $entry->user->photoUrl() }}" alt="" class="h-full w-full object-cover">
+                                @else
+                                    {{ $initials($name) }}
+                                @endif
                             </span>
                             <p class="mt-2 line-clamp-2 text-xs font-bold sm:text-sm {{ $isHidden($entry) ? 'italic text-slate-500' : 'text-slate-900' }}">{{ $name }}</p>
                             <p class="text-sm font-extrabold tabular-nums text-navy-700 sm:text-base">{{ $entry->score }}</p>
@@ -134,7 +140,15 @@
                                 </td>
                                 <td class="min-w-0 px-3 py-3.5 sm:px-5">
                                     <div class="flex min-w-0 items-center gap-3">
-                                        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold {{ $hidden && ! $isMe ? 'bg-slate-800 text-white' : 'bg-navy-50 text-navy-700' }}">{{ $hidden && ! $isMe ? '?' : $initials($name) }}</span>
+                                        <span class="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-bold {{ $hidden && ! $isMe ? 'bg-slate-800 text-white' : 'bg-navy-50 text-navy-700' }}">
+                                            @if ($hidden && ! $isMe)
+                                                ?
+                                            @elseif ($entry->user->photoUrl())
+                                                <img src="{{ $entry->user->photoUrl() }}" alt="" class="h-full w-full object-cover">
+                                            @else
+                                                {{ $initials($name) }}
+                                            @endif
+                                        </span>
                                         <div class="min-w-0">
                                             <p class="font-semibold {{ $hidden && ! $isMe ? 'italic text-slate-500' : 'text-slate-900' }}">
                                                 {{ $name }}
