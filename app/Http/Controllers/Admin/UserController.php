@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\QuizAttempt;
 use App\Models\User;
+use App\Services\SkdResultService;
 use App\Support\AppPermissions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -12,7 +14,8 @@ use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 
 /**
- * Kelola pengguna: persetujuan pendaftaran tertutup, buat akun langsung, ubah, nonaktifkan (PRD AUTH-01).
+ * Kelola pengguna: persetujuan pendaftaran tertutup, buat akun langsung, lihat detail beserta riwayat nilai, ubah,
+ * nonaktifkan (PRD AUTH-01).
  */
 class UserController extends Controller
 {
@@ -62,6 +65,27 @@ class UserController extends Controller
         $user->syncRoles([$data['role']]);
 
         return redirect()->route('admin.users.index')->with('status', "Pengguna \"{$user->name}\" berhasil ditambahkan.");
+    }
+
+    /**
+     * Detail pengguna: data profil, instansi incaran, ringkasan nilai, grafik perkembangan, dan riwayat tryout.
+     */
+    public function show(User $user, SkdResultService $results): View
+    {
+        $user->load(['roles', 'targetAgencies']);
+
+        return view('admin.users.show', [
+            'user' => $user,
+            'stats' => $results->summaryFor($user),
+            'attempts' => QuizAttempt::finished()
+                ->where('user_id', $user->id)
+                ->with('quiz:id,title,slug')
+                ->latest('submitted_at')
+                ->paginate(20),
+            'ongoingCount' => $user->quizAttempts()->where('status', 'berlangsung')->count(),
+            'completedMaterialCount' => $user->completedMaterials()->count(),
+            'progressHistory' => $results->progressHistory($user),
+        ]);
     }
 
     public function edit(User $user): View

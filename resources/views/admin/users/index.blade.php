@@ -4,7 +4,7 @@
         $selectClass = 'rounded-lg border border-slate-200 bg-white pl-3 pr-9 py-2.5 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-navy-500/20 focus:border-navy-500';
     @endphp
 
-    <x-dashboard.page-heading title="Pengguna" subtitle="Setujui pendaftar, buat akun peserta atau super admin, dan nonaktifkan akun.">
+    <x-dashboard.page-heading title="Pengguna" subtitle="Setujui pendaftar, buat akun peserta atau super admin, lihat detail dan riwayat nilai, serta nonaktifkan akun.">
         <a href="{{ route('admin.users.create') }}" class="inline-flex items-center gap-2 rounded-lg bg-[#1E3A8A] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-navy-800 whitespace-nowrap">
             <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M12 5v14M5 12h14" /></svg>
             Tambah Pengguna
@@ -73,7 +73,7 @@
                                     </span>
                                     <div class="min-w-0">
                                         <p class="font-semibold text-slate-900 truncate">
-                                            {{ $user->name }}
+                                            <a href="{{ route('admin.users.show', $user) }}" class="hover:text-navy-700 hover:underline">{{ $user->name }}</a>
                                             @if (auth()->user()->is($user))
                                                 <span class="ml-1 text-xs font-normal text-slate-400">(Anda)</span>
                                             @endif
@@ -102,6 +102,7 @@
                                     delete-confirm="Pengguna ini akan dihapus beserta seluruh datanya. Tindakan ini tidak dapat dibatalkan."
                                     delete-title="Hapus pengguna?"
                                 >
+                                    <x-icon-button :href="route('admin.users.show', $user)" icon="eye" label="Detail & riwayat nilai" tone="neutral" />
                                     @if ($user->isPending())
                                         <form method="POST" action="{{ route('admin.users.approve', $user) }}" class="inline-flex">
                                             @csrf

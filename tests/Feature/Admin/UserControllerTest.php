@@ -2,6 +2,9 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\Agency;
+use App\Models\Quiz;
+use App\Models\QuizAttempt;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -42,6 +45,52 @@ class UserControllerTest extends TestCase
 
         // Hanya akun yang menunggu yang dapat "disetujui".
         $this->actingAs($admin)->post(route('admin.users.approve', $active))->assertNotFound();
+    }
+
+    public function test_admin_can_view_a_users_details_and_score_history(): void
+    {
+        $admin = $this->admin();
+        $peserta = User::factory()->peserta()->create([
+            'name' => 'Peserta Rajin',
+            'whatsapp' => '081234567890',
+            'province' => 'Maluku Utara',
+        ]);
+        $peserta->targetAgencies()->attach(Agency::factory()->create(['name' => 'Kementerian Keuangan']));
+        $quiz = Quiz::factory()->create(['title' => 'Tryout SKD Nasional']);
+        $finished = QuizAttempt::factory()->for($quiz)->for($peserta)->passed()->create(['violation_count' => 2]);
+        $ongoing = QuizAttempt::factory()->for($peserta)->create(['status' => 'berlangsung', 'attempt_number' => 2]);
+        $otherUsersAttempt = QuizAttempt::factory()->create();
+
+        $this->actingAs($admin)->get(route('admin.users.index'))
+            ->assertSee(route('admin.users.show', $peserta), false);
+
+        $this->actingAs($admin)->get(route('admin.users.show', $peserta))
+            ->assertOk()
+            ->assertSee('Peserta Rajin')
+            ->assertSee('081234567890')
+            ->assertSee('Maluku Utara')
+            ->assertSee('Kementerian Keuangan')
+            ->assertSee('Tryout SKD Nasional')
+            ->assertSee('Lolos Ambang Batas')
+            ->assertSee('2 pelanggaran tercatat')
+            ->assertSee('1 percobaan masih berlangsung')
+            ->assertSee(route('tryout.result', $finished), false)
+            ->assertDontSee(route('tryout.result', $ongoing), false)
+            ->assertDontSee(route('tryout.result', $otherUsersAttempt), false);
+
+        // Admin membuka pembahasan percobaan pengguna, dengan jalan kembali ke halaman detailnya.
+        $this->actingAs($admin)->get(route('tryout.result', $finished))
+            ->assertOk()
+            ->assertSee(route('admin.users.show', $peserta), false);
+    }
+
+    public function test_participants_cannot_view_user_details(): void
+    {
+        $this->seed(RoleSeeder::class);
+        $peserta = User::factory()->peserta()->create();
+        $other = User::factory()->peserta()->create();
+
+        $this->actingAs($peserta)->get(route('admin.users.show', $other))->assertForbidden();
     }
 
     public function test_admin_can_create_a_user_with_a_role(): void

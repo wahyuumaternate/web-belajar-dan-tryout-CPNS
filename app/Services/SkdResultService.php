@@ -98,6 +98,27 @@ class SkdResultService
     }
 
     /**
+     * Ringkasan nilai seorang peserta untuk halaman riwayat (PRD HASIL-01). Nilai tertinggi, rata-rata, dan kelulusan
+     * hanya menghitung tryout SKD lengkap (yang dinilai ambang batasnya).
+     *
+     * @return array{finished: int, best: ?int, average: ?int, passed: int, full: int}
+     */
+    public function summaryFor(User $user): array
+    {
+        $finished = QuizAttempt::finished()->where('user_id', $user->id);
+        $full = (clone $finished)->whereNotNull('is_passed');
+        $average = (clone $full)->avg('score');
+
+        return [
+            'finished' => (clone $finished)->count(),
+            'best' => (clone $full)->max('score'),
+            'average' => $average !== null ? (int) round($average) : null,
+            'passed' => (clone $full)->where('is_passed', true)->count(),
+            'full' => (clone $full)->count(),
+        ];
+    }
+
+    /**
      * Riwayat nilai tryout SKD lengkap seorang peserta untuk grafik perkembangan (PRD HASIL-03).
      *
      * @return Collection<int, QuizAttempt>

@@ -1,9 +1,9 @@
 {{-- Grafik perkembangan nilai SKD antar tryout (PRD HASIL-03). $attempts: percobaan selesai, urut lama → baru. --}}
-@props(['attempts', 'title' => 'Perkembangan nilai'])
+@props(['attempts', 'title' => 'Perkembangan nilai', 'emptyMessage' => 'Grafik tampil setelah kamu menyelesaikan minimal dua tryout SKD lengkap.'])
 
 <x-dashboard.card :title="$title" {{ $attributes }}>
     @if ($attempts->count() < 2)
-        <p class="text-sm text-slate-500">Grafik tampil setelah kamu menyelesaikan minimal dua tryout SKD lengkap.</p>
+        <p class="text-sm text-slate-500">{{ $emptyMessage }}</p>
     @else
         <p class="-mt-3 mb-4 text-xs text-slate-500">Nilai per subtes dan total dari {{ $attempts->count() }} tryout SKD terakhir.</p>
         <div

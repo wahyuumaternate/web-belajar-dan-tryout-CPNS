@@ -136,7 +136,7 @@ Route::prefix('dashboard')->middleware(EnsureUserIsActive::class)->group(functio
         Route::get('laporan', [ReportController::class, 'index'])->name('reports.index');
         Route::get('laporan/rekap-peserta.xlsx', [ReportController::class, 'export'])->name('reports.export');
 
-        Route::resource('users', UserController::class)->except(['show']);
+        Route::resource('users', UserController::class);
         Route::post('users/{user}/setujui', [UserController::class, 'approve'])->name('users.approve');
     });
 });

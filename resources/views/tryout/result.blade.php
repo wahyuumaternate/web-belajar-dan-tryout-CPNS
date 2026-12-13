@@ -1,14 +1,13 @@
-<x-layouts.dashboard :active="$isOwner ? 'hasil' : 'tryout-admin'" :title="'Hasil '.$attempt->quiz->title">
+<x-layouts.dashboard :active="$isOwner ? 'hasil' : 'pengguna'" :title="'Hasil '.$attempt->quiz->title">
 
     @php
         $categories = $attempt->categories();
         $passed = $attempt->is_passed;
     @endphp
 
-    <x-dashboard.breadcrumb :items="[
-        ($isOwner ? 'Tryout' : 'Kelola tryout') => $isOwner ? route('tryout.show', $attempt->quiz) : route('admin.quizzes.index'),
-        'Percobaan '.$attempt->attempt_number => null,
-    ]" />
+    <x-dashboard.breadcrumb :items="$isOwner
+        ? ['Tryout' => route('tryout.show', $attempt->quiz), 'Percobaan '.$attempt->attempt_number => null]
+        : ['Pengguna' => route('admin.users.index'), $attempt->user->name => route('admin.users.show', $attempt->user), 'Percobaan '.$attempt->attempt_number => null]" />
 
     {{-- Ringkasan nilai (PRD HASIL-01) --}}
     <section @class([
